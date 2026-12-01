@@ -180,7 +180,6 @@
 .rp-panel {
     min-width: 0;
     overflow: hidden;
-    padding: 20px;
     border: 1px solid #e5eae6;
     border-radius: 10px;
     background: #fff;
