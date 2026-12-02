@@ -1,54 +1,64 @@
+
 const navigation = [
     {
-        heading: 'WORKSPACE',
+        heading: 'DASHBOARD',
         links: [
-            { name: 'Dashboard', icon: '◈' },
+            { name: 'Dashboard', icon: '◈' }
+        ]
+    },
+    {
+        heading: 'MASTER DATA',
+        links: [
             { name: 'Warehouses', icon: '▤' },
-            { name: 'Storage Locations', icon: '▦' }
-        ]
-    },
-    {
-        heading: 'INVENTORY',
-        links: [
+            { name: 'Storage Locations', icon: '▦' },
             { name: 'Items & Materials', icon: '□' },
-            { name: 'Stock Overview', icon: '▧' },
-            { name: 'Stock Transfers', icon: '⇄' },
-            { name: 'Stock Adjustments', icon: '🔧' },
-            { name: 'Goods Receipts', icon: '📦' },
-            { name: 'Putaway Tasks', icon: '⇅' },
-            { name: 'Stock Counts', icon: '☰' },
-            { name: 'Replenishment', icon: '↻' }
+            { name: 'Item Categories', icon: '⌘' },
+            { name: 'Units of Measure', icon: '⚖' },
+            { name: 'Customers', icon: '👥' },
+            { name: 'Supplier Management', icon: '▣' },
+            { name: 'Quality Parameters', icon: '✓' }
         ]
     },
     {
-        heading: 'MANUFACTURING',
+        heading: 'INBOUND',
         links: [
-            { name: 'Production Orders', icon: '⚙' },
-            { name: 'Bill of Materials', icon: '◫' },
             { name: 'Purchase Orders', icon: '№' },
+            { name: 'Goods Receipts', icon: '📦' },
             { name: 'Quality Inspections', icon: '☑' },
+            { name: 'Putaway Tasks', icon: '⇅' }
+        ]
+    },
+    {
+        heading: 'PRODUCTION',
+        links: [
+            { name: 'Bill of Materials', icon: '◫' },
+            { name: 'Production Orders', icon: '⚙' },
             { name: 'Production Reports', icon: '▤' }
         ]
     },
     {
-        heading: 'CUSTOMERS',
+        heading: 'TRANSFERS',
         links: [
-            { name: 'Customers', icon: '👥' },
-            { name: 'Supplier Management', icon: '▣' }
+            { name: 'Stock Transfers', icon: '⇄' }
+        ]
+    },
+    {
+        heading: 'OUTBOUND',
+        links: []
+    },
+    {
+        heading: 'INVENTORY',
+        links: [
+            { name: 'Stock Overview', icon: '▧' },
+            { name: 'Stock Adjustments', icon: '🔧' },
+            { name: 'Stock Counts', icon: '☰' },
+            { name: 'Replenishment', icon: '↻' }
         ]
     },
     {
         heading: 'REPORTS',
         links: [
             { name: 'Reports & Analytics', icon: '▥' }
-        ]
-    },
-    {
-        heading: 'CONFIGURATION',
-        links: [
-            { name: 'Item Categories', icon: '⌘' },
-            { name: 'Units of Measure', icon: '⚖' },
-            { name: 'Quality Parameters', icon: '✓' }
         ]
     },
     {

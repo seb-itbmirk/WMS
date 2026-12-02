@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import navigation from './navigation'
 import { canAccessPage, isSuperAdmin } from '../../utils/accessControl'
 
@@ -20,8 +19,9 @@ function Sidebar({
                 superAdmin || canAccessPage(link.name, currentUser)
             )
         }))
-        .filter(group => group.links.length > 0)
-
+                .filter(group =>
+            group.links.length > 0 || group.heading === 'OUTBOUND'
+        )
     const [expandedGroups, setExpandedGroups] = useState(() => {
         const initialState = {}
 
@@ -32,31 +32,6 @@ function Sidebar({
 
         return initialState
     })
-
-    // Keep visible groups expanded for Super Admin.
-    useEffect(() => {
-        if (superAdmin) {
-            const allExpanded = {}
-
-            visibleNavigation.forEach(group => {
-                allExpanded[group.heading] = true
-            })
-
-            setExpandedGroups(allExpanded)
-            return
-        }
-
-        const activeGroup = visibleNavigation.find(group =>
-            group.links.some(link => link.name === page)
-        )
-
-        if (activeGroup) {
-            setExpandedGroups(previous => ({
-                ...previous,
-                [activeGroup.heading]: true
-            }))
-        }
-    }, [page, superAdmin, currentUser])
 
     const toggleGroup = heading => {
         setExpandedGroups(previous => ({

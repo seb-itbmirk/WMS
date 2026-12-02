@@ -5,6 +5,7 @@ import './App.css'
 import useWmsData from './hooks/useWmsData'
 import ManagementModal from './components/modals/ManagementModal'
 
+import useDashboardSummary from './hooks/useDashboardSummary'
 import Dashboard from './components/dashboard/Dashboard'
 import MainLayout from './components/layout/MainLayout'
 import navigation from './components/layout/navigation'
@@ -62,6 +63,12 @@ const availablePages = [
 
 function App({ currentUser, onLogout }) {
     const [page, setPage] = useState('Dashboard')
+        const {
+        dashboardSummary,
+        dashboardLoading,
+        dashboardError,
+        loadDashboardSummary
+    } = useDashboardSummary()
 
     const {
         warehouses,
@@ -245,6 +252,7 @@ function App({ currentUser, onLogout }) {
                 currentUser={currentUser}
                 onLogout={onLogout}
             >
+                
                 {visiblePage === 'Dashboard' && (
                     <Dashboard
                         currentUser={currentUser}
@@ -256,6 +264,10 @@ function App({ currentUser, onLogout }) {
                         productionDashboard={productionDashboard}
                         productionLoading={productionLoading}
                         productionError={productionError}
+                        dashboardSummary={dashboardSummary}
+                        dashboardLoading={dashboardLoading}
+                        dashboardError={dashboardError}
+                        refreshDashboard={loadDashboardSummary}
                         setPage={handlePageChange}
                     />
                 )}

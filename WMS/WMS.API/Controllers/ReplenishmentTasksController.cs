@@ -1,4 +1,4 @@
-﻿
+﻿using WMS.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,10 +16,14 @@ namespace WMS.API.Controllers;
 public class ReplenishmentTasksController : ControllerBase
 {
     private readonly WmsDbContext _context;
+    private readonly InventoryPostingService _inventoryPostingService;
 
-    public ReplenishmentTasksController(WmsDbContext context)
+    public ReplenishmentTasksController(
+        WmsDbContext context,
+        InventoryPostingService inventoryPostingService)
     {
         _context = context;
+        _inventoryPostingService = inventoryPostingService;
     }
 
     private bool TryGetCurrentUserId(out long userId)
@@ -650,6 +654,7 @@ public class ReplenishmentTasksController : ControllerBase
     // POST: api/replenishment-tasks/{id}/lines/{lineId}/execute
     // =========================================================
 
+
     [HttpPost("{id:long}/lines/{lineId:long}/execute")]
     [Authorize(Policy = "Permission:inventory.replenish.execute")]
     public async Task<IActionResult> ExecuteLine(
@@ -659,11 +664,23 @@ public class ReplenishmentTasksController : ControllerBase
         if (!TryGetCurrentUserId(out var userId))
             return Unauthorized();
 
+        if (id <= 0 || lineId <= 0)
+            return BadRequest(new
+            {
+                message = "Valid task and line IDs are required."
+            });
+
         await using var transaction =
             await _context.Database.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted);
 
-        var lockedTaskIds = await _context.Database.SqlQuery<long>($"""
+        try
+        {
+            // -----------------------------------------
+            // 1. LOCK REPLENISHMENT TASK
+            // -----------------------------------------
+
+            var lockedTaskIds = await _context.Database.SqlQuery<long>($"""
             SELECT replenishment_task_id AS "Value"
             FROM replenishment_tasks
             WHERE replenishment_task_id = {id}
@@ -675,25 +692,29 @@ public class ReplenishmentTasksController : ControllerBase
             FOR UPDATE
             """).ToListAsync();
 
-        if (lockedTaskIds.Count == 0)
-            return NotFound(new
-            {
-                message = "Replenishment task not found."
-            });
+            if (lockedTaskIds.Count == 0)
+                return NotFound(new
+                {
+                    message = "Replenishment task not found."
+                });
 
-        var task = await _context.ReplenishmentTasks
-            .FirstAsync(t => t.ReplenishmentTaskId == id);
+            var task = await _context.ReplenishmentTasks
+                .FirstAsync(t => t.ReplenishmentTaskId == id);
 
-        if (task.AssignedTo != userId)
-            return Forbid();
+            if (task.AssignedTo != userId)
+                return Forbid();
 
-        if (task.Status != "IN_PROGRESS")
-            return BadRequest(new
-            {
-                message = "Task must be IN_PROGRESS."
-            });
+            if (task.Status != "IN_PROGRESS")
+                return BadRequest(new
+                {
+                    message = "Task must be IN_PROGRESS."
+                });
 
-        var lockedLineIds = await _context.Database.SqlQuery<long>($"""
+            // -----------------------------------------
+            // 2. LOCK TASK LINE
+            // -----------------------------------------
+
+            var lockedLineIds = await _context.Database.SqlQuery<long>($"""
             SELECT replenishment_task_line_id AS "Value"
             FROM replenishment_task_lines
             WHERE replenishment_task_line_id = {lineId}
@@ -701,157 +722,258 @@ public class ReplenishmentTasksController : ControllerBase
             FOR UPDATE
             """).ToListAsync();
 
-        if (lockedLineIds.Count == 0)
-            return NotFound(new
+            if (lockedLineIds.Count == 0)
+                return NotFound(new
+                {
+                    message = "Replenishment task line not found."
+                });
+
+            var line = await _context.ReplenishmentTaskLines
+                .Include(l => l.Lot)
+                    .ThenInclude(l => l.Item)
+                .FirstAsync(l =>
+                    l.ReplenishmentTaskLineId == lineId &&
+                    l.ReplenishmentTaskId == id);
+
+            var remainingQuantity =
+                line.RequestedQuantity - line.MovedQuantity;
+
+            if (remainingQuantity <= 0)
+                return BadRequest(new
+                {
+                    message = "This replenishment line is already completed."
+                });
+
+            // -----------------------------------------
+            // 3. VALIDATE LOT AND ITEM
+            // -----------------------------------------
+
+            var lot = line.Lot;
+
+            if (lot == null)
+                return BadRequest(new
+                {
+                    message = "Inventory lot does not exist."
+                });
+
+            if (!lot.Item.IsActive)
+                return BadRequest(new
+                {
+                    message = "The item associated with this lot is inactive."
+                });
+
+            if (lot.QualityStatus != "APPROVED")
+                return BadRequest(new
+                {
+                    message = "Only quality-approved lots can be replenished.",
+                    qualityStatus = lot.QualityStatus
+                });
+
+            if (lot.ExpiryDate.HasValue &&
+                lot.ExpiryDate.Value < DateOnly.FromDateTime(DateTime.UtcNow))
+                return BadRequest(new
+                {
+                    message = "Expired lots cannot be replenished."
+                });
+
+            // -----------------------------------------
+            // 4. LOCK SOURCE AND DESTINATION BINS
+            // -----------------------------------------
+
+            var binIds = new[]
             {
-                message = "Replenishment task line not found."
-            });
-
-        var line = await _context.ReplenishmentTaskLines
-            .FirstAsync(l =>
-                l.ReplenishmentTaskLineId == lineId &&
-                l.ReplenishmentTaskId == id);
-
-        var remainingQuantity =
-            line.RequestedQuantity - line.MovedQuantity;
-
-        if (remainingQuantity <= 0)
-            return BadRequest(new
-            {
-                message = "This replenishment line is already completed."
-            });
-
-        var binIds = new[]
-        {
             line.SourceBinId,
             line.DestinationBinId
         }
-        .Distinct()
-        .OrderBy(x => x)
-        .ToArray();
+            .Distinct()
+            .OrderBy(x => x)
+            .ToArray();
 
-        var lockedBinIds = await _context.Database
-            .SqlQuery<long>($"""
+            if (binIds.Length != 2)
+                return BadRequest(new
+                {
+                    message = "Source and destination bins cannot be the same."
+                });
+
+            var lockedBinIds = await _context.Database
+                .SqlQuery<long>($"""
                 SELECT bin_id AS "Value"
                 FROM storage_bins
                 WHERE bin_id IN ({string.Join(",", binIds)})
                 ORDER BY bin_id
                 FOR UPDATE
                 """)
-            .ToListAsync();
+                .ToListAsync();
 
-        if (lockedBinIds.Count != binIds.Length)
-            return BadRequest(new
-            {
-                message = "Source or destination bin no longer exists."
-            });
+            if (lockedBinIds.Count != binIds.Length)
+                return BadRequest(new
+                {
+                    message = "Source or destination bin no longer exists."
+                });
 
-        var bins = await _context.StorageBins
-            .Where(b => binIds.Contains(b.BinId))
-            .Select(b => new
-            {
-                b.BinId,
-                b.IsActive,
-                WarehouseId = b.Zone.WarehouseId
-            })
-            .ToListAsync();
+            var bins = await _context.StorageBins
+                .Where(b => binIds.Contains(b.BinId))
+                .Select(b => new
+                {
+                    b.BinId,
+                    b.IsActive,
+                    WarehouseId = b.Zone.WarehouseId
+                })
+                .ToListAsync();
 
-        if (bins.Any(b =>
-            !b.IsActive ||
-            b.WarehouseId != task.WarehouseId))
-        {
-            return BadRequest(new
+            if (bins.Any(b =>
+                !b.IsActive ||
+                b.WarehouseId != task.WarehouseId))
             {
-                message = "Both bins must be active and belong to the task warehouse."
+                return BadRequest(new
+                {
+                    message = "Both bins must be active and belong to the task warehouse."
+                });
+            }
+
+            // -----------------------------------------
+            // 5. VALIDATE BASE UOM
+            // -----------------------------------------
+
+            var baseUomId = lot.Item.BaseUomId;
+
+            if (baseUomId <= 0)
+                return BadRequest(new
+                {
+                    message = "The item does not have a valid base unit of measure."
+                });
+
+            // -----------------------------------------
+            // 6. POST INVENTORY MOVEMENT
+            // -----------------------------------------
+
+            // InventoryPostingService handles:
+            // - Source balance locking
+            // - Available quantity validation
+            // - Reserved stock protection
+            // - Source stock deduction
+            // - Destination stock addition
+            // - Inventory transaction header
+            // - Inventory transaction lines
+
+            var inventoryTransaction =
+                await _inventoryPostingService.PostAsync(
+                    transactionNumber: $"REP-{Guid.NewGuid():N}",
+
+                    transactionType: "REPLENISHMENT",
+
+                    referenceNumber: task.TaskNumber,
+
+                    remarks:
+                        $"Replenishment task {task.TaskNumber}, line {lineId}",
+
+                    createdBy: userId,
+
+                    postedBy: userId,
+
+                    movements: new[]
+                    {
+                    new InventoryPostingService.InventoryMovement
+                    {
+                        LotId = line.LotId,
+
+                        FromBinId = line.SourceBinId,
+
+                        ToBinId = line.DestinationBinId,
+
+                        Quantity = remainingQuantity,
+
+                        UomId = baseUomId,
+
+                        StockStatus = "AVAILABLE",
+
+                        Remarks =
+                            $"Replenishment task line {lineId}"
+                    }
+                    });
+
+            // -----------------------------------------
+            // 7. UPDATE REPLENISHMENT LINE
+            // -----------------------------------------
+
+            line.MovedQuantity += remainingQuantity;
+
+            await _context.SaveChangesAsync();
+
+            // -----------------------------------------
+            // 8. COMMIT TRANSACTION
+            // -----------------------------------------
+
+            await transaction.CommitAsync();
+
+            return Ok(new
+            {
+                message = "Replenishment inventory moved successfully.",
+
+                replenishmentTaskId = id,
+
+                taskNumber = task.TaskNumber,
+
+                replenishmentTaskLineId = lineId,
+
+                line.LotId,
+
+                batchCode = lot.BatchCode,
+
+                line.SourceBinId,
+
+                line.DestinationBinId,
+
+                movedQuantity = remainingQuantity,
+
+                totalMovedQuantity = line.MovedQuantity,
+
+                remainingTaskQuantity =
+                    line.RequestedQuantity - line.MovedQuantity,
+
+                status = task.Status,
+
+                inventoryTransactionId =
+                    inventoryTransaction.TransactionId,
+
+                inventoryTransactionNumber =
+                    inventoryTransaction.TransactionNumber,
+
+                inventoryTransactionType =
+                    inventoryTransaction.TransactionType,
+
+                inventoryTransactionStatus =
+                    inventoryTransaction.Status
             });
         }
+        catch (InvalidOperationException ex)
+        {
+            await transaction.RollbackAsync();
+            _context.ChangeTracker.Clear();
 
-        var lockedBalanceIds = await _context.Database
-            .SqlQuery<long>($"""
-                SELECT balance_id AS "Value"
-                FROM inventory_balances
-                WHERE lot_id = {line.LotId}
-                  AND bin_id IN ({string.Join(",", binIds)})
-                  AND stock_status = 'AVAILABLE'
-                ORDER BY bin_id
-                FOR UPDATE
-                """)
-            .ToListAsync();
-
-        var sourceBalance = await _context.InventoryBalances
-            .FirstOrDefaultAsync(b =>
-                b.LotId == line.LotId &&
-                b.BinId == line.SourceBinId &&
-                b.StockStatus == "AVAILABLE");
-
-        if (sourceBalance == null)
             return BadRequest(new
             {
-                message = "No AVAILABLE inventory exists in the source bin."
+                message = ex.Message
             });
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync();
+            _context.ChangeTracker.Clear();
 
-        var availableQuantity =
-            sourceBalance.QuantityOnHand -
-            sourceBalance.QuantityReserved;
-
-        if (availableQuantity < remainingQuantity)
-            return BadRequest(new
+            return Conflict(new
             {
-                message = "Insufficient available quantity in source bin.",
-                availableQuantity,
-                remainingQuantity
+                message = "A database conflict occurred while executing replenishment."
             });
-
-        var destinationBalance =
-            await _context.InventoryBalances
-                .FirstOrDefaultAsync(b =>
-                    b.LotId == line.LotId &&
-                    b.BinId == line.DestinationBinId &&
-                    b.StockStatus == "AVAILABLE");
-
-        sourceBalance.QuantityOnHand -= remainingQuantity;
-
-        if (destinationBalance == null)
-        {
-            destinationBalance = new InventoryBalance
-            {
-                LotId = line.LotId,
-                BinId = line.DestinationBinId,
-                StockStatus = "AVAILABLE",
-                QuantityOnHand = remainingQuantity,
-                QuantityReserved = 0,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            _context.InventoryBalances.Add(destinationBalance);
         }
-        else
+        catch
         {
-            destinationBalance.QuantityOnHand += remainingQuantity;
-            destinationBalance.UpdatedAt = DateTime.UtcNow;
+            await transaction.RollbackAsync();
+            _context.ChangeTracker.Clear();
+            throw;
         }
-
-        sourceBalance.UpdatedAt = DateTime.UtcNow;
-        line.MovedQuantity += remainingQuantity;
-
-        await _context.SaveChangesAsync();
-        await transaction.CommitAsync();
-
-        return Ok(new
-        {
-            message = "Replenishment inventory moved successfully.",
-            replenishmentTaskId = id,
-            replenishmentTaskLineId = lineId,
-            line.LotId,
-            line.SourceBinId,
-            line.DestinationBinId,
-            movedQuantity = remainingQuantity,
-            totalMovedQuantity = line.MovedQuantity,
-            remainingTaskQuantity =
-                line.RequestedQuantity - line.MovedQuantity,
-            status = task.Status
-        });
     }
+
 
     // =========================================================
     // COMPLETE REPLENISHMENT TASK

@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-
+﻿
 namespace WMS.API.Models;
 
 public partial class InventoryTransactionLine
@@ -18,6 +16,9 @@ public partial class InventoryTransactionLine
     public decimal Quantity { get; set; }
 
     public long UomId { get; set; }
+
+    // Records the stock status used when posting this movement.
+    public string StockStatus { get; set; } = "AVAILABLE";
 
     public string? LineRemarks { get; set; }
 

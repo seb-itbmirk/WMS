@@ -17,6 +17,9 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<AuthService>();
 
+// Inventory services
+builder.Services.AddScoped<InventoryPostingService>();
+
 // PostgreSQL database
 builder.Services.AddDbContext<WmsDbContext>(options =>
     options.UseNpgsql(

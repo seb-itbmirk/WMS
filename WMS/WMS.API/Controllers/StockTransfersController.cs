@@ -1,4 +1,4 @@
-﻿
+﻿using WMS.API.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,10 +15,14 @@ namespace WMS.API.Controllers
     public class StockTransfersController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly InventoryPostingService _inventoryPostingService;
 
-        public StockTransfersController(WmsDbContext context)
+        public StockTransfersController(
+            WmsDbContext context,
+            InventoryPostingService inventoryPostingService)
         {
             _context = context;
+            _inventoryPostingService = inventoryPostingService;
         }
 
         // ============================================
@@ -393,6 +397,7 @@ namespace WMS.API.Controllers
         // Permission: inventory.transfer
         // ============================================
 
+
         [Authorize(Policy = "Permission:inventory.transfer")]
         [HttpPost("{id:long}/dispatch")]
         public async Task<IActionResult> Dispatch(
@@ -421,8 +426,7 @@ namespace WMS.API.Controllers
                     "Every dispatch line must have a valid transfer line ID and positive dispatched quantity.");
             }
 
-            if (dto.Lines
-                .GroupBy(l => l.TransferLineId)
+            if (dto.Lines.GroupBy(l => l.TransferLineId)
                 .Any(g => g.Count() > 1))
             {
                 return BadRequest(
@@ -462,6 +466,9 @@ namespace WMS.API.Controllers
                 }
 
                 var now = DateTime.UtcNow;
+
+                var movements =
+                    new List<InventoryPostingService.InventoryMovement>();
 
                 foreach (var dispatchLine in dto.Lines)
                 {
@@ -525,51 +532,29 @@ namespace WMS.API.Controllers
                             $"Source bin {sourceBin.BinCode} does not belong to the source warehouse.");
                     }
 
-                    var balance = await _context.InventoryBalances
-                        .FromSqlInterpolated($"""
-                            SELECT *
-                            FROM inventory_balances
-                            WHERE lot_id = {transferLine.LotId}
-                              AND bin_id = {transferLine.SourceBinId}
-                              AND stock_status = 'AVAILABLE'
-                            FOR UPDATE
-                            """)
-                        .FirstOrDefaultAsync();
-
-                    if (balance == null)
-                    {
-                        return BadRequest(
-                            $"No AVAILABLE inventory found for lot {lot.BatchCode} in source bin {sourceBin.BinCode}.");
-                    }
-
-                    decimal availableQuantity =
-                        balance.QuantityOnHand - balance.QuantityReserved;
-
-                    if (availableQuantity < dispatchLine.DispatchedQuantity)
-                    {
-                        return BadRequest(
-                            $"Insufficient available inventory for lot {lot.BatchCode}. Available: {availableQuantity}, requested: {dispatchLine.DispatchedQuantity}.");
-                    }
-
-                    balance.QuantityOnHand -= dispatchLine.DispatchedQuantity;
-                    balance.UpdatedAt = now;
-
-                    transferLine.DispatchedQuantity =
-                        dispatchLine.DispatchedQuantity;
+                    movements.Add(
+                        new InventoryPostingService.InventoryMovement
+                        {
+                            LotId = transferLine.LotId,
+                            FromBinId = transferLine.SourceBinId,
+                            ToBinId = null,
+                            Quantity = dispatchLine.DispatchedQuantity,
+                            UomId = transferLine.UomId,
+                            StockStatus = "AVAILABLE",
+                            Remarks = $"Dispatch for transfer {transfer.TransferNumber}"
+                        });
                 }
 
-                var inventoryTransaction = new InventoryTransaction
-                {
-                    TransactionNumber = "TRF-" + Guid.NewGuid().ToString("N"),
-                    TransactionType = "TRANSFER",
-                    TransactionDate = now,
-                    ReferenceNumber = transfer.TransferNumber,
-                    Remarks = "Stock transfer dispatch",
-                    Status = "POSTED",
-                    CreatedBy = currentUserId.Value,
-                    PostedBy = currentUserId.Value,
-                    PostedAt = now
-                };
+                // Centralized inventory deduction and transaction creation.
+                var inventoryTransaction =
+                    await _inventoryPostingService.PostAsync(
+                        transactionNumber: "TRF-" + Guid.NewGuid().ToString("N"),
+                        transactionType: "TRANSFER",
+                        referenceNumber: transfer.TransferNumber,
+                        remarks: "Stock transfer dispatch",
+                        createdBy: currentUserId.Value,
+                        postedBy: currentUserId.Value,
+                        movements: movements);
 
                 foreach (var dispatchLine in dto.Lines)
                 {
@@ -577,20 +562,9 @@ namespace WMS.API.Controllers
                         .First(l =>
                             l.TransferLineId == dispatchLine.TransferLineId);
 
-                    inventoryTransaction.InventoryTransactionLines.Add(
-                        new InventoryTransactionLine
-                        {
-                            LotId = transferLine.LotId,
-                            FromBinId = transferLine.SourceBinId,
-                            ToBinId = null,
-                            Quantity = dispatchLine.DispatchedQuantity,
-                            UomId = transferLine.UomId,
-                            LineRemarks =
-                                $"Dispatch for transfer {transfer.TransferNumber}"
-                        });
+                    transferLine.DispatchedQuantity =
+                        dispatchLine.DispatchedQuantity;
                 }
-
-                _context.InventoryTransactions.Add(inventoryTransaction);
 
                 transfer.Status = "DISPATCHED";
                 transfer.DispatchedBy = currentUserId.Value;
@@ -605,6 +579,7 @@ namespace WMS.API.Controllers
                     transferId = transfer.TransferId,
                     transferNumber = transfer.TransferNumber,
                     transferStatus = transfer.Status,
+                    inventoryTransactionId = inventoryTransaction.TransactionId,
                     inventoryTransactionNumber =
                         inventoryTransaction.TransactionNumber,
                     inventoryTransactionType =
@@ -617,9 +592,11 @@ namespace WMS.API.Controllers
             catch
             {
                 await dbTransaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
                 throw;
             }
         }
+
 
         // ============================================
         // POST: api/stock-transfers/{id}/receive
@@ -655,21 +632,18 @@ namespace WMS.API.Controllers
                     "Every receiving line must have valid IDs and a positive received quantity.");
             }
 
-            if (dto.Lines
-                .GroupBy(l => l.TransferLineId)
+            if (dto.Lines.GroupBy(l => l.TransferLineId)
                 .Any(g => g.Count() > 1))
             {
                 return BadRequest(
                     "Duplicate transfer line IDs are not allowed.");
             }
 
-            foreach (var line in dto.Lines)
+            if (dto.Lines.Any(l =>
+                l.DiscrepancyReason?.Length > 1000))
             {
-                if (line.DiscrepancyReason?.Length > 1000)
-                {
-                    return BadRequest(
-                        "Discrepancy reason cannot exceed 1000 characters.");
-                }
+                return BadRequest(
+                    "Discrepancy reason cannot exceed 1000 characters.");
             }
 
             await using var dbTransaction =
@@ -682,8 +656,11 @@ namespace WMS.API.Controllers
                 if (transfer == null)
                     return NotFound("Stock transfer not found.");
 
-                if (!await HasWarehouseAccessAsync(transfer.DestinationWarehouseId))
+                if (!await HasWarehouseAccessAsync(
+                    transfer.DestinationWarehouseId))
+                {
                     return NotFound("Stock transfer not found.");
+                }
 
                 await _context.Entry(transfer)
                     .Collection(t => t.StockTransferLines)
@@ -696,7 +673,12 @@ namespace WMS.API.Controllers
                         "Only DISPATCHED or PARTIALLY_RECEIVED transfers can be received.");
                 }
 
-                // Validate every receiving line before changing inventory.
+                var now = DateTime.UtcNow;
+
+                var movements =
+                    new List<InventoryPostingService.InventoryMovement>();
+
+                // Validate all receiving lines before posting inventory.
                 foreach (var receiveLine in dto.Lines)
                 {
                     var transferLine = transfer.StockTransferLines
@@ -712,6 +694,12 @@ namespace WMS.API.Controllers
                     decimal remainingQuantity =
                         transferLine.DispatchedQuantity -
                         transferLine.ReceivedQuantity;
+
+                    if (remainingQuantity <= 0)
+                    {
+                        return BadRequest(
+                            $"Transfer line {transferLine.TransferLineId} has already been fully received.");
+                    }
 
                     if (receiveLine.ReceivedQuantity > remainingQuantity)
                     {
@@ -765,7 +753,7 @@ namespace WMS.API.Controllers
                     }
 
                     if (lot.ExpiryDate.HasValue &&
-                        lot.ExpiryDate.Value < DateOnly.FromDateTime(DateTime.UtcNow))
+                        lot.ExpiryDate.Value < DateOnly.FromDateTime(now))
                     {
                         return BadRequest(
                             $"Lot {lot.BatchCode} has expired.");
@@ -776,69 +764,37 @@ namespace WMS.API.Controllers
                         return BadRequest(
                             $"Transfer line for lot {lot.BatchCode} must use the item's base unit of measure.");
                     }
+
+                    movements.Add(
+                        new InventoryPostingService.InventoryMovement
+                        {
+                            LotId = transferLine.LotId,
+                            FromBinId = null,
+                            ToBinId = receiveLine.DestinationBinId,
+                            Quantity = receiveLine.ReceivedQuantity,
+                            UomId = transferLine.UomId,
+                            StockStatus = "AVAILABLE",
+                            Remarks = $"Receiving for transfer {transfer.TransferNumber}"
+                        });
                 }
 
-                var balanceCache =
-                    new Dictionary<(long LotId, long BinId), InventoryBalance>();
+                // Centralized inventory addition and transaction creation.
+                var inventoryTransaction =
+                    await _inventoryPostingService.PostAsync(
+                        transactionNumber: "TRR-" + Guid.NewGuid().ToString("N"),
+                        transactionType: "TRANSFER",
+                        referenceNumber: transfer.TransferNumber,
+                        remarks: "Stock transfer receiving",
+                        createdBy: currentUserId.Value,
+                        postedBy: currentUserId.Value,
+                        movements: movements);
 
-                var now = DateTime.UtcNow;
-
-                var inventoryTransaction = new InventoryTransaction
-                {
-                    TransactionNumber = "TRR-" + Guid.NewGuid().ToString("N"),
-                    TransactionType = "TRANSFER",
-                    TransactionDate = now,
-                    ReferenceNumber = transfer.TransferNumber,
-                    Remarks = "Stock transfer receiving",
-                    Status = "POSTED",
-                    CreatedBy = currentUserId.Value,
-                    PostedBy = currentUserId.Value,
-                    PostedAt = now
-                };
-
+                // Update transfer receiving quantities after successful posting.
                 foreach (var receiveLine in dto.Lines)
                 {
                     var transferLine = transfer.StockTransferLines
                         .First(l =>
                             l.TransferLineId == receiveLine.TransferLineId);
-
-                    var key = (
-                        transferLine.LotId,
-                        receiveLine.DestinationBinId);
-
-                    if (!balanceCache.TryGetValue(key, out var balance))
-                    {
-                        balance = await _context.InventoryBalances
-                            .FromSqlInterpolated($"""
-                                SELECT *
-                                FROM inventory_balances
-                                WHERE lot_id = {transferLine.LotId}
-                                  AND bin_id = {receiveLine.DestinationBinId}
-                                  AND stock_status = 'AVAILABLE'
-                                FOR UPDATE
-                                """)
-                            .FirstOrDefaultAsync();
-
-                        if (balance == null)
-                        {
-                            balance = new InventoryBalance
-                            {
-                                LotId = transferLine.LotId,
-                                BinId = receiveLine.DestinationBinId,
-                                StockStatus = "AVAILABLE",
-                                QuantityOnHand = 0,
-                                QuantityReserved = 0,
-                                UpdatedAt = now
-                            };
-
-                            _context.InventoryBalances.Add(balance);
-                        }
-
-                        balanceCache[key] = balance;
-                    }
-
-                    balance.QuantityOnHand += receiveLine.ReceivedQuantity;
-                    balance.UpdatedAt = now;
 
                     transferLine.ReceivedQuantity +=
                         receiveLine.ReceivedQuantity;
@@ -852,18 +808,6 @@ namespace WMS.API.Controllers
                         transferLine.DiscrepancyReason =
                             receiveLine.DiscrepancyReason.Trim();
                     }
-
-                    inventoryTransaction.InventoryTransactionLines.Add(
-                        new InventoryTransactionLine
-                        {
-                            LotId = transferLine.LotId,
-                            FromBinId = null,
-                            ToBinId = receiveLine.DestinationBinId,
-                            Quantity = receiveLine.ReceivedQuantity,
-                            UomId = transferLine.UomId,
-                            LineRemarks =
-                                $"Receiving for transfer {transfer.TransferNumber}"
-                        });
                 }
 
                 bool allLinesReceived = transfer.StockTransferLines
@@ -876,8 +820,6 @@ namespace WMS.API.Controllers
                 transfer.ReceivedBy = currentUserId.Value;
                 transfer.ReceivedAt = now;
 
-                _context.InventoryTransactions.Add(inventoryTransaction);
-
                 await _context.SaveChangesAsync();
                 await dbTransaction.CommitAsync();
 
@@ -887,6 +829,7 @@ namespace WMS.API.Controllers
                     transferId = transfer.TransferId,
                     transferNumber = transfer.TransferNumber,
                     transferStatus = transfer.Status,
+                    inventoryTransactionId = inventoryTransaction.TransactionId,
                     inventoryTransactionNumber =
                         inventoryTransaction.TransactionNumber,
                     inventoryTransactionType =
@@ -909,6 +852,7 @@ namespace WMS.API.Controllers
             catch
             {
                 await dbTransaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
                 throw;
             }
         }

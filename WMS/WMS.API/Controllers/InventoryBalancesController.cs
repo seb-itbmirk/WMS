@@ -44,6 +44,62 @@ public class InventoryBalancesController : ControllerBase
             .ToListAsync();
     }
 
+
+    // GET: api/inventory-balances/summary
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary()
+    {
+        var userId = GetCurrentUserId();
+
+        if (userId == null)
+            return Unauthorized();
+
+        var warehouseIds =
+            await GetAccessibleWarehouseIdsAsync(userId.Value);
+
+        if (warehouseIds.Count == 0)
+        {
+            return Ok(new
+            {
+                totalOnHand = 0m,
+                totalReserved = 0m,
+                totalAvailable = 0m,
+                stockStatuses = new List<object>()
+            });
+        }
+
+        var balances = _context.InventoryBalances
+            .AsNoTracking()
+            .Where(b =>
+                warehouseIds.Contains(b.Bin.Zone.WarehouseId));
+
+        var totals = await balances
+            .GroupBy(b => b.StockStatus)
+            .Select(g => new
+            {
+                stockStatus = g.Key,
+                balanceRecords = g.Count(),
+                totalLots = g.Select(b => b.LotId)
+                    .Distinct()
+                    .Count(),
+                quantityOnHand = g.Sum(b => b.QuantityOnHand),
+                quantityReserved = g.Sum(b => b.QuantityReserved),
+                quantityAvailable = g.Sum(b =>
+                    b.QuantityOnHand - b.QuantityReserved)
+            })
+            .OrderBy(x => x.stockStatus)
+            .ToListAsync();
+
+        return Ok(new
+        {
+            totalOnHand = totals.Sum(x => x.quantityOnHand),
+            totalReserved = totals.Sum(x => x.quantityReserved),
+            totalAvailable = totals.Sum(x => x.quantityAvailable),
+            stockStatuses = totals
+        });
+    }
+
+
     // GET: api/inventory-balances
     [HttpGet]
     public async Task<IActionResult> GetAll()

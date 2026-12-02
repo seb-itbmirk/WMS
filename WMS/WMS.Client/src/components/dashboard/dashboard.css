@@ -1,0 +1,1138 @@
+
+/* =========================================
+   CORE WMS - DASHBOARD
+========================================= */
+
+.dashboard-page {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    width: 100%;
+    min-width: 0;
+    padding-bottom: 32px;
+    color: #1e293b;
+}
+
+/* =========================================
+   GENERAL
+========================================= */
+
+.dashboard-page * {
+    box-sizing: border-box;
+}
+
+.dashboard-page button {
+    font: inherit;
+}
+
+.eyebrow {
+    display: inline-block;
+    margin-bottom: 9px;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+
+.section-block {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+    min-width: 0;
+}
+
+.section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.section-title h2 {
+    margin: 0;
+    color: #172033;
+    font-size: 21px;
+    font-weight: 750;
+    letter-spacing: -0.5px;
+}
+
+.section-title p {
+    margin: 5px 0 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.text-button {
+    border: none;
+    background: transparent;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: color 0.2s ease;
+    white-space: nowrap;
+}
+
+.text-button:hover {
+    color: #1d4ed8;
+}
+
+.text-button:disabled {
+    color: #94a3b8;
+    cursor: not-allowed;
+}
+
+/* =========================================
+   DASHBOARD WELCOME
+========================================= */
+
+.dashboard-welcome {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 30px 32px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background:
+        radial-gradient(
+            circle at 90% 10%,
+            rgba(59, 130, 246, 0.10),
+            transparent 35%
+        ),
+        linear-gradient(135deg, #ffffff, #f8fbff);
+}
+
+.dashboard-welcome h1 {
+    margin: 0;
+    color: #172033;
+    font-size: clamp(23px, 3vw, 30px);
+    font-weight: 800;
+    letter-spacing: -1px;
+}
+
+.dashboard-welcome p {
+    max-width: 620px;
+    margin: 10px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.dashboard-date {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 170px;
+    padding: 16px 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.dashboard-date span {
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+}
+
+.dashboard-date strong {
+    color: #1e293b;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.assigned-warehouse {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+    padding: 11px 15px;
+    border: 1px solid #dbeafe;
+    border-radius: 10px;
+    background: #eff6ff;
+}
+
+.assigned-warehouse > span {
+    color: #2563eb;
+    font-size: 23px;
+}
+
+.assigned-warehouse div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.assigned-warehouse small {
+    color: #64748b;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.assigned-warehouse strong {
+    color: #1e40af;
+    font-size: 12px;
+}
+
+/* =========================================
+   KPI GRID
+========================================= */
+
+.dashboard-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.dashboard-kpi-card {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #ffffff;
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.dashboard-kpi-card[onclick] {
+    cursor: pointer;
+}
+
+.dashboard-kpi-card:hover {
+    border-color: #bfdbfe;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+    transform: translateY(-2px);
+}
+
+.dashboard-kpi-card > div:last-child {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+}
+
+.dashboard-kpi-card span {
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 650;
+}
+
+.dashboard-kpi-card strong {
+    color: #172033;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-kpi-card small {
+    color: #94a3b8;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.dashboard-kpi-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 45px;
+    height: 45px;
+    border-radius: 12px;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.dashboard-kpi-icon.blue {
+    background: #eff6ff;
+    color: #2563eb;
+}
+
+.dashboard-kpi-icon.green {
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.dashboard-kpi-icon.orange {
+    background: #fff7ed;
+    color: #ea580c;
+}
+
+.dashboard-kpi-icon.purple {
+    background: #f5f3ff;
+    color: #7c3aed;
+}
+
+/* =========================================
+   CHART GRID AND PANELS
+========================================= */
+
+.dashboard-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.dashboard-chart-panel {
+    min-width: 0;
+    padding: 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.dashboard-panel-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.dashboard-panel-heading h3 {
+    margin: 0;
+    color: #1e293b;
+    font-size: 15px;
+    font-weight: 750;
+}
+
+.dashboard-panel-heading p {
+    margin: 5px 0 0;
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.chart-total {
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 10px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+/* =========================================
+   PRODUCTION BAR CHART
+========================================= */
+
+.production-bar-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 19px;
+    width: 100%;
+}
+
+.production-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.production-bar-label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 0 0 125px;
+    min-width: 0;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.production-bar-label > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.production-bar-label strong {
+    color: #334155;
+    font-size: 11px;
+}
+
+.production-bar-label small {
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+.production-bar-track {
+    flex: 1;
+    height: 9px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #f1f5f9;
+}
+
+.production-bar-fill {
+    height: 100%;
+    min-width: 0;
+    border-radius: 20px;
+    transition: width 0.4s ease;
+}
+
+.production-bar-row > strong {
+    flex: 0 0 auto;
+    min-width: 30px;
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 750;
+    text-align: right;
+}
+
+.production-bar-row > small {
+    flex: 0 0 auto;
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+.status-draft {
+    background-color: #94a3b8;
+}
+
+.status-released {
+    background-color: #3b82f6;
+}
+
+.status-progress {
+    background-color: #f59e0b;
+}
+
+.status-completed {
+    background-color: #10b981;
+}
+
+.status-cancelled {
+    background-color: #ef4444;
+}
+
+.status-dot {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+/* =========================================
+   PRODUCTION DISTRIBUTION
+========================================= */
+
+.production-distribution {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.production-distribution-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.distribution-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.distribution-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.distribution-label span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.distribution-label strong {
+    color: #334155;
+    font-size: 11px;
+}
+
+.distribution-track {
+    height: 7px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #f1f5f9;
+}
+
+.distribution-fill {
+    height: 100%;
+    border-radius: 20px;
+    transition: width 0.4s ease;
+}
+
+.production-total {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 17px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.production-total strong {
+    color: #172033;
+    font-size: 25px;
+    font-weight: 800;
+}
+
+.production-total span {
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+/* =========================================
+   PRODUCTION STATUS CARDS
+========================================= */
+
+.dashboard-status-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 13px;
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.dashboard-status-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.dashboard-status-card > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.dashboard-status-card > strong {
+    color: #172033;
+    font-size: 25px;
+    font-weight: 800;
+}
+
+.dashboard-status-card > small {
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+/* =========================================
+   WAREHOUSE DIRECTORY
+========================================= */
+
+.dashboard-warehouse-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+
+.dashboard-warehouse-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    padding: 17px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.dashboard-warehouse-card:hover {
+    border-color: #bfdbfe;
+    box-shadow: 0 5px 15px rgba(15, 23, 42, 0.04);
+}
+
+.dashboard-warehouse-card > div:nth-child(2) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+}
+
+.dashboard-warehouse-card strong {
+    overflow: hidden;
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 750;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-warehouse-card span {
+    color: #64748b;
+    font-size: 10px;
+}
+
+.dashboard-warehouse-card small {
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+.status-active,
+.status-inactive {
+    flex-shrink: 0;
+    padding: 6px 9px;
+    border-radius: 20px;
+    font-size: 9px !important;
+    font-weight: 750;
+}
+
+.status-active {
+    background: #ecfdf5;
+    color: #059669 !important;
+}
+
+.status-inactive {
+    background: #fef2f2;
+    color: #dc2626 !important;
+}
+
+/* =========================================
+   EMPTY / LOADING STATES
+========================================= */
+
+.empty-content {
+    padding: 25px 15px;
+    color: #94a3b8;
+    font-size: 12px;
+    text-align: center;
+}
+
+.dashboard-chart-panel:only-child {
+    color: #64748b;
+    font-size: 12px;
+}
+
+/* =========================================
+   RESPONSIVE - LARGE TABLETS
+========================================= */
+
+@media (max-width: 1200px) {
+    .dashboard-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-status-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* =========================================
+   RESPONSIVE - TABLETS
+========================================= */
+
+@media (max-width: 900px) {
+    .dashboard-page {
+        gap: 23px;
+    }
+
+    .dashboard-chart-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-status-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-welcome {
+        align-items: flex-start;
+    }
+
+    .dashboard-date {
+        min-width: 145px;
+    }
+}
+
+/* =========================================
+   RESPONSIVE - MOBILE
+========================================= */
+
+@media (max-width: 600px) {
+    .dashboard-page {
+        gap: 20px;
+    }
+
+    .dashboard-welcome {
+        flex-direction: column;
+        gap: 20px;
+        padding: 22px 19px;
+        border-radius: 12px;
+    }
+
+    .dashboard-welcome h1 {
+        font-size: 23px;
+    }
+
+    .dashboard-welcome p {
+        font-size: 12px;
+    }
+
+    .dashboard-date {
+        width: 100%;
+        min-width: 0;
+        padding: 12px 14px;
+    }
+
+    .section-title {
+        align-items: flex-start;
+    }
+
+    .section-title h2 {
+        font-size: 18px;
+    }
+
+    .section-title .text-button {
+        font-size: 10px;
+    }
+
+    .dashboard-kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .dashboard-kpi-card {
+        padding: 16px;
+    }
+
+    .dashboard-kpi-card strong {
+        font-size: 22px;
+    }
+
+    .dashboard-chart-panel {
+        padding: 17px;
+    }
+
+    .dashboard-status-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+        padding: 12px;
+    }
+
+    .dashboard-status-card {
+        padding: 12px;
+    }
+
+    .dashboard-status-card > strong {
+        font-size: 21px;
+    }
+
+    .dashboard-warehouse-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .production-bar-row {
+        gap: 9px;
+    }
+
+    .production-bar-label {
+        flex-basis: 105px;
+        font-size: 10px;
+    }
+
+    .production-bar-row > strong {
+        font-size: 11px;
+    }
+
+    .production-bar-row > small {
+        font-size: 9px;
+    }
+
+    .dashboard-panel-heading {
+        flex-wrap: wrap;
+    }
+}
+
+/* =========================================
+   RESPONSIVE - SMALL MOBILE
+========================================= */
+
+@media (max-width: 380px) {
+    .dashboard-status-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .production-bar-label {
+        flex-basis: 90px;
+    }
+
+    .dashboard-kpi-icon {
+        width: 40px;
+        height: 40px;
+    }
+}
+
+
+/* =========================================
+   DASHBOARD LAYOUT FIXES
+========================================= */
+
+/* Inventory alerts and operational workload */
+
+.dashboard-chart-grid {
+    align-items: stretch;
+    gap: 20px;
+}
+
+.dashboard-chart-grid > .dashboard-chart-panel {
+    min-width: 0;
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+}
+
+.dashboard-chart-panel .production-bar-chart {
+    width: 100%;
+    gap: 18px;
+}
+
+.dashboard-chart-panel .production-bar-row {
+    width: 100%;
+    min-width: 0;
+}
+
+.dashboard-chart-panel .production-bar-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.dashboard-chart-panel .production-bar-row > strong {
+    flex: 0 0 55px;
+    text-align: right;
+}
+
+.dashboard-chart-panel > .text-button {
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 16px 0 0;
+    font-size: 12px;
+}
+
+/* =========================================
+   RECENT TRANSACTIONS
+========================================= */
+
+/* Give the transaction panel its own layout */
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div) {
+    min-height: auto;
+    padding: 24px;
+}
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-chart {
+    gap: 0;
+}
+
+/* Each transaction gets its own row */
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 100px 115px;
+    align-items: center;
+    gap: 18px;
+    padding: 16px 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-row:last-child {
+    border-bottom: none;
+}
+
+/* Transaction number and type */
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-label {
+    display: block;
+    min-width: 0;
+    width: 100%;
+}
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-label > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-label strong {
+    display: block;
+    overflow-wrap: anywhere;
+    color: #1e293b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-label small {
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+/* Transaction quantity */
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-row > strong {
+    min-width: 0;
+    font-size: 11px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Transaction date */
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.production-bar-row > small {
+    color: #94a3b8;
+    font-size: 10px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Transaction panel heading */
+
+.dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+.dashboard-panel-heading {
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+/* =========================================
+   BUTTON CONSISTENCY
+========================================= */
+
+.dashboard-page .text-button {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.dashboard-page .section-title .text-button,
+.dashboard-page .dashboard-panel-heading .text-button {
+    flex-shrink: 0;
+    font-size: 12px;
+}
+
+/* =========================================
+   RESPONSIVE TRANSACTIONS
+========================================= */
+
+@media (max-width: 700px) {
+    .dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+    .production-bar-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px 12px;
+    }
+
+    .dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+    .production-bar-row > strong {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .dashboard-chart-panel:has(.production-bar-row .production-bar-label > div)
+    .production-bar-row > small {
+        grid-column: 1 / -1;
+        text-align: left;
+    }
+}
+
+@media (max-width: 480px) {
+    .dashboard-chart-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-chart-panel {
+        padding: 17px;
+    }
+
+    .dashboard-chart-panel:has(.production-bar-row .production-bar-label > div) {
+        padding: 17px;
+    }
+}
+
+
+
+/* =========================================
+   DASHBOARD - RECENT INVENTORY TRANSACTIONS
+========================================= */
+
+.dashboard-transactions-panel {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.dashboard-table-wrapper {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.dashboard-transactions-table {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: collapse;
+    table-layout: auto;
+    text-align: left;
+}
+
+.dashboard-transactions-table th {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.dashboard-transactions-table td {
+    padding: 15px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #475569;
+    font-size: 12px;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.dashboard-transactions-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.dashboard-transactions-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+/* Transaction number */
+
+.transaction-number {
+    display: block;
+    max-width: 220px;
+    overflow: hidden;
+    color: #1e293b;
+    font-size: 11px;
+    font-weight: 750;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Transaction type */
+
+.dashboard-transactions-table td:nth-child(2) {
+    font-weight: 650;
+    color: #334155;
+}
+
+/* Quantity */
+
+.dashboard-transactions-table .text-right {
+    text-align: right;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Status badges */
+
+.transaction-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 10px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.transaction-status.posted,
+.transaction-status.completed,
+.transaction-status.approved {
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.transaction-status.pending,
+.transaction-status.draft {
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+.transaction-status.cancelled,
+.transaction-status.rejected {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.transaction-status.in-progress {
+    background: #eff6ff;
+    color: #2563eb;
+}
+
+/* Empty state and loading */
+
+.dashboard-transactions-empty {
+    padding: 30px 20px;
+    color: #94a3b8;
+    font-size: 12px;
+    text-align: center;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+    .dashboard-transactions-panel {
+        padding: 18px;
+    }
+
+    .dashboard-table-wrapper {
+        margin-right: -4px;
+    }
+
+    .dashboard-transactions-table {
+        min-width: 760px;
+    }
+}

@@ -1,4 +1,4 @@
-﻿
+﻿using WMS.API.Services;
 using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -16,10 +16,14 @@ namespace WMS.API.Controllers
     public class PutawayTasksController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly InventoryPostingService _inventoryPostingService;
 
-        public PutawayTasksController(WmsDbContext context)
+        public PutawayTasksController(
+            WmsDbContext context,
+            InventoryPostingService inventoryPostingService)
         {
             _context = context;
+            _inventoryPostingService = inventoryPostingService;
         }
 
         private long? GetCurrentUserId()
@@ -490,10 +494,25 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/putaway-tasks/1/complete
+
+        // POST: api/putaway-tasks/1/complete
         [Authorize(Policy = "Permission:putaway.manage")]
         [HttpPost("{id:long}/complete")]
         public async Task<IActionResult> Complete(long id)
         {
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    message = "A valid putaway task ID is required."
+                });
+            }
+
+            var currentUserId = GetCurrentUserId();
+
+            if (!currentUserId.HasValue)
+                return Unauthorized();
+
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable);
@@ -502,8 +521,8 @@ namespace WMS.API.Controllers
             {
                 var task = await _context.PutawayTasks
                     .Include(p => p.Lot)
-                    .FirstOrDefaultAsync(p =>
-                        p.PutawayId == id);
+                        .ThenInclude(l => l.Item)
+                    .FirstOrDefaultAsync(p => p.PutawayId == id);
 
                 if (task == null)
                 {
@@ -571,7 +590,15 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                // Resolve the source bin using the same rule as creation.
+                if (!task.Lot.Item.IsActive)
+                {
+                    return BadRequest(new
+                    {
+                        message = "The item associated with this lot is inactive."
+                    });
+                }
+
+                // Resolve source bin.
                 long? effectiveFromBinId =
                     task.FromBinId ?? receiptLine.ReceivingBinId;
 
@@ -593,6 +620,7 @@ namespace WMS.API.Controllers
                     });
                 }
 
+                // Validate source and destination bins.
                 var fromBin = await _context.StorageBins
                     .Include(b => b.Zone)
                     .FirstOrDefaultAsync(b =>
@@ -613,7 +641,8 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (fromBin.Zone == null || toBin.Zone == null ||
+                if (fromBin.Zone == null ||
+                    toBin.Zone == null ||
                     fromBin.Zone.WarehouseId != goodsReceipt.WarehouseId ||
                     toBin.Zone.WarehouseId != goodsReceipt.WarehouseId)
                 {
@@ -623,6 +652,7 @@ namespace WMS.API.Controllers
                     });
                 }
 
+                // Determine inventory status based on lot quality.
                 string qualityStatus =
                     (task.Lot.QualityStatus ?? string.Empty)
                     .Trim()
@@ -646,120 +676,71 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                var sourceBalances = await _context.InventoryBalances
-                    .Where(b =>
+                // Validate source stock before posting.
+                var sourceBalance = await _context.InventoryBalances
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(b =>
                         b.LotId == task.LotId &&
                         b.BinId == fromBinId &&
-                        b.StockStatus == requiredStockStatus)
-                    .OrderBy(b => b.BalanceId)
-                    .ToListAsync();
+                        b.StockStatus == requiredStockStatus);
 
-                decimal totalAvailable = sourceBalances.Sum(b =>
-                    b.QuantityOnHand - b.QuantityReserved);
+                if (sourceBalance == null)
+                {
+                    return BadRequest(new
+                    {
+                        message = $"No {requiredStockStatus} inventory balance exists in the source bin."
+                    });
+                }
 
-                if (totalAvailable < task.Quantity)
+                decimal availableQuantity =
+                    sourceBalance.QuantityOnHand -
+                    sourceBalance.QuantityReserved;
+
+                if (availableQuantity < task.Quantity)
                 {
                     return BadRequest(new
                     {
                         message = $"Insufficient {requiredStockStatus} stock in the source bin.",
-                        availableQuantity = totalAvailable,
+                        availableQuantity,
                         requestedQuantity = task.Quantity
+                    });
+                }
+
+                // InventoryPostingService requires the item's base UOM.
+                if (receiptLine.UomId != task.Lot.Item.BaseUomId)
+                {
+                    return BadRequest(new
+                    {
+                        message = "Putaway quantity must use the item's base unit of measure."
                     });
                 }
 
                 DateTime now = DateTime.UtcNow;
 
-                var inventoryTransaction = new InventoryTransaction
-                {
-                    TransactionNumber = $"PUT-{Guid.NewGuid():N}",
-                    TransactionType = "TRANSFER",
-                    TransactionDate = now,
-                    ReferenceNumber = $"PUTAWAY-{task.PutawayId}",
-                    Remarks = $"Putaway task {task.PutawayId}",
-                    Status = "POSTED",
-                    PostedAt = now
-                };
-
-                _context.InventoryTransactions.Add(inventoryTransaction);
-
-                decimal remainingQuantity = task.Quantity;
-
-                foreach (var sourceBalance in sourceBalances)
-                {
-                    if (remainingQuantity <= 0)
-                    {
-                        break;
-                    }
-
-                    decimal availableQuantity =
-                        sourceBalance.QuantityOnHand -
-                        sourceBalance.QuantityReserved;
-
-                    if (availableQuantity <= 0)
-                    {
-                        continue;
-                    }
-
-                    decimal quantityToMove = Math.Min(
-                        availableQuantity,
-                        remainingQuantity);
-
-                    sourceBalance.QuantityOnHand -= quantityToMove;
-                    sourceBalance.UpdatedAt = now;
-
-                    var destinationBalance =
-                        await _context.InventoryBalances
-                            .FirstOrDefaultAsync(b =>
-                                b.LotId == task.LotId &&
-                                b.BinId == task.ToBinId &&
-                                b.StockStatus == sourceBalance.StockStatus);
-
-                    if (destinationBalance == null)
-                    {
-                        destinationBalance = new InventoryBalance
+                // Centralized inventory posting.
+                var inventoryTransaction =
+                    await _inventoryPostingService.PostAsync(
+                        transactionNumber: $"PUT-{Guid.NewGuid():N}",
+                        transactionType: "TRANSFER",
+                        referenceNumber: $"PUTAWAY-{task.PutawayId}",
+                        remarks: $"Putaway task {task.PutawayId}",
+                        createdBy: currentUserId.Value,
+                        postedBy: currentUserId.Value,
+                        movements: new[]
                         {
-                            LotId = task.LotId,
-                            BinId = task.ToBinId,
-                            StockStatus = sourceBalance.StockStatus,
-                            QuantityOnHand = quantityToMove,
-                            QuantityReserved = 0,
-                            UpdatedAt = now
-                        };
-
-                        _context.InventoryBalances.Add(destinationBalance);
-                    }
-                    else
+                    new InventoryPostingService.InventoryMovement
                     {
-                        destinationBalance.QuantityOnHand += quantityToMove;
-                        destinationBalance.UpdatedAt = now;
+                        LotId = task.LotId,
+                        FromBinId = fromBinId,
+                        ToBinId = task.ToBinId,
+                        Quantity = task.Quantity,
+                        UomId = receiptLine.UomId,
+                        StockStatus = requiredStockStatus,
+                        Remarks = $"Putaway task {task.PutawayId}"
                     }
-
-                    _context.InventoryTransactionLines.Add(
-                        new InventoryTransactionLine
-                        {
-                            Transaction = inventoryTransaction,
-                            LotId = task.LotId,
-                            FromBinId = fromBinId,
-                            ToBinId = task.ToBinId,
-                            Quantity = quantityToMove,
-                            UomId = receiptLine.UomId,
-                            LineRemarks =
-                                $"Putaway task {task.PutawayId}; " +
-                                $"Stock status: {sourceBalance.StockStatus}"
                         });
 
-                    remainingQuantity -= quantityToMove;
-                }
-
-                if (remainingQuantity > 0)
-                {
-                    return BadRequest(new
-                    {
-                        message = "Unable to complete putaway because the source stock was insufficient.",
-                        remainingQuantity
-                    });
-                }
-
+                // Update putaway task only after successful inventory posting.
                 task.FromBinId = fromBinId;
                 task.Status = "COMPLETED";
                 task.CompletedAt = now;
@@ -773,7 +754,7 @@ namespace WMS.API.Controllers
                     putawayId = task.PutawayId,
                     lotId = task.LotId,
                     batchCode = task.Lot.BatchCode,
-                    fromBinId = fromBinId,
+                    fromBinId,
                     toBinId = task.ToBinId,
                     quantityMoved = task.Quantity,
                     stockStatus = requiredStockStatus,
@@ -782,12 +763,36 @@ namespace WMS.API.Controllers
                     inventoryTransactionId =
                         inventoryTransaction.TransactionId,
                     transactionNumber =
-                        inventoryTransaction.TransactionNumber
+                        inventoryTransaction.TransactionNumber,
+                    inventoryTransactionStatus =
+                        inventoryTransaction.Status
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+
+                return BadRequest(new
+                {
+                    message = ex.Message
+                });
+            }
+            catch (DbUpdateException ex)
+            {
+                await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+
+                return Conflict(new
+                {
+                    message = "Unable to complete putaway because of an inventory database conflict.",
+                    error = ex.InnerException?.Message ?? ex.Message
                 });
             }
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
 
                 return StatusCode(500, new
                 {

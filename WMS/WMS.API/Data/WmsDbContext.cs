@@ -787,6 +787,10 @@ public partial class WmsDbContext : DbContext
             entity.Property(e => e.ToBinId).HasColumnName("to_bin_id");
             entity.Property(e => e.TransactionId).HasColumnName("transaction_id");
             entity.Property(e => e.UomId).HasColumnName("uom_id");
+            entity.Property(e => e.StockStatus)
+                .HasMaxLength(20)
+                .HasDefaultValue("AVAILABLE")
+                .HasColumnName("stock_status");
 
             entity.HasOne(d => d.FromBin).WithMany(p => p.InventoryTransactionLineFromBins)
                 .HasForeignKey(d => d.FromBinId)

@@ -1,4 +1,4 @@
-﻿
+﻿using WMS.API.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,10 +15,14 @@ namespace WMS.API.Controllers
     public class StockAdjustmentsController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly InventoryPostingService _inventoryPostingService;
 
-        public StockAdjustmentsController(WmsDbContext context)
+        public StockAdjustmentsController(
+            WmsDbContext context,
+            InventoryPostingService inventoryPostingService)
         {
             _context = context;
+            _inventoryPostingService = inventoryPostingService;
         }
 
         // ============================================
@@ -670,11 +674,13 @@ namespace WMS.API.Controllers
         // Permission: inventory.adjust
         // ============================================
 
+
         [Authorize(Policy = "Permission:inventory.adjust")]
         [HttpPost("{id:long}/post")]
         public async Task<IActionResult> PostAdjustment(
             long id,
-            [FromBody] PostStockAdjustmentDto dto)
+            [FromBody] PostStockAdjustmentDto dto,
+            CancellationToken cancellationToken)
         {
             if (id <= 0)
             {
@@ -698,10 +704,15 @@ namespace WMS.API.Controllers
                 return Unauthorized();
 
             await using var transaction =
-                await _context.Database.BeginTransactionAsync();
+                await _context.Database.BeginTransactionAsync(
+                    cancellationToken);
 
             try
             {
+                // -----------------------------------------
+                // 1. LOCK ADJUSTMENT
+                // -----------------------------------------
+
                 var adjustment = await LockAdjustmentAsync(id);
 
                 if (adjustment == null)
@@ -728,10 +739,14 @@ namespace WMS.API.Controllers
                     });
                 }
 
+                // -----------------------------------------
+                // 2. LOAD ADJUSTMENT LINES
+                // -----------------------------------------
+
                 var lines = await _context.StockAdjustmentLines
                     .Where(l => l.AdjustmentId == id)
                     .OrderBy(l => l.AdjustmentLineId)
-                    .ToListAsync();
+                    .ToListAsync(cancellationToken);
 
                 if (!lines.Any())
                 {
@@ -741,15 +756,20 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                var transactionLines =
-                    new List<InventoryTransactionLine>();
+                var movements =
+                    new List<InventoryPostingService.InventoryMovement>();
+
+                // -----------------------------------------
+                // 3. VALIDATE EACH ADJUSTMENT LINE
+                // -----------------------------------------
 
                 foreach (var line in lines)
                 {
                     var lot = await _context.InventoryLots
                         .Include(l => l.Item)
-                        .FirstOrDefaultAsync(l =>
-                            l.LotId == line.LotId);
+                        .FirstOrDefaultAsync(
+                            l => l.LotId == line.LotId,
+                            cancellationToken);
 
                     if (lot == null)
                     {
@@ -760,47 +780,82 @@ namespace WMS.API.Controllers
                         });
                     }
 
-                    var binBelongsToWarehouse =
-                        await _context.StorageBins
-                            .AnyAsync(b =>
-                                b.BinId == line.BinId &&
-                                b.IsActive &&
-                                b.Zone != null &&
-                                b.Zone.WarehouseId == adjustment.WarehouseId);
-
-                    if (!binBelongsToWarehouse)
+                    if (!lot.Item.IsActive)
                     {
                         return BadRequest(new
                         {
-                            message = "An adjustment line bin is no longer active or does not belong to the adjustment warehouse.",
+                            message = "The item associated with this lot is inactive.",
                             adjustmentLineId = line.AdjustmentLineId
                         });
                     }
 
+                    var bin = await _context.StorageBins
+                        .Include(b => b.Zone)
+                        .FirstOrDefaultAsync(
+                            b => b.BinId == line.BinId && b.IsActive,
+                            cancellationToken);
+
+                    if (bin == null ||
+                        bin.Zone == null ||
+                        bin.Zone.WarehouseId != adjustment.WarehouseId)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "An adjustment line bin is inactive or does not belong to the adjustment warehouse.",
+                            adjustmentLineId = line.AdjustmentLineId
+                        });
+                    }
+
+                    // -----------------------------------------
+                    // 4. LOCK CURRENT INVENTORY BALANCE
+                    // -----------------------------------------
+
                     var balance = await _context.InventoryBalances
                         .FromSqlInterpolated($"""
-                            SELECT *
-                            FROM inventory_balances
-                            WHERE lot_id = {line.LotId}
-                              AND bin_id = {line.BinId}
-                              AND stock_status = 'AVAILABLE'
-                            FOR UPDATE
-                            """)
-                        .FirstOrDefaultAsync();
+                    SELECT *
+                    FROM inventory_balances
+                    WHERE lot_id = {line.LotId}
+                      AND bin_id = {line.BinId}
+                      AND stock_status = 'AVAILABLE'
+                    FOR UPDATE
+                    """)
+                        .FirstOrDefaultAsync(cancellationToken);
 
                     decimal currentSystemQuantity =
                         balance?.QuantityOnHand ?? 0m;
+
+                    // -----------------------------------------
+                    // 5. CHECK WHETHER INVENTORY CHANGED
+                    // -----------------------------------------
 
                     if (currentSystemQuantity != line.SystemQuantity)
                     {
                         return Conflict(new
                         {
                             message = "Inventory changed after the adjustment count. Please recount this line.",
+
                             adjustmentLineId = line.AdjustmentLineId,
+
                             recordedSystemQuantity = line.SystemQuantity,
+
                             currentSystemQuantity
                         });
                     }
+
+                    if (balance != null &&
+                        (balance.QuantityReserved < 0 ||
+                         balance.QuantityOnHand < balance.QuantityReserved))
+                    {
+                        return Conflict(new
+                        {
+                            message = "Invalid inventory reservation balance detected.",
+                            adjustmentLineId = line.AdjustmentLineId
+                        });
+                    }
+
+                    // -----------------------------------------
+                    // 6. CALCULATE DIFFERENCE
+                    // -----------------------------------------
 
                     decimal difference =
                         line.CountedQuantity - currentSystemQuantity;
@@ -809,6 +864,10 @@ namespace WMS.API.Controllers
 
                     if (difference == 0)
                         continue;
+
+                    // -----------------------------------------
+                    // 7. CHECK RESERVED STOCK
+                    // -----------------------------------------
 
                     if (difference < 0)
                     {
@@ -822,86 +881,117 @@ namespace WMS.API.Controllers
                                 adjustmentLineId = line.AdjustmentLineId
                             });
                         }
-
-                        balance.QuantityOnHand += difference;
-                        balance.UpdatedAt = DateTime.UtcNow;
-                    }
-                    else
-                    {
-                        if (balance == null)
-                        {
-                            balance = new InventoryBalance
-                            {
-                                LotId = line.LotId,
-                                BinId = line.BinId,
-                                StockStatus = "AVAILABLE",
-                                QuantityOnHand = difference,
-                                QuantityReserved = 0,
-                                UpdatedAt = DateTime.UtcNow
-                            };
-
-                            _context.InventoryBalances.Add(balance);
-                        }
-                        else
-                        {
-                            balance.QuantityOnHand += difference;
-                            balance.UpdatedAt = DateTime.UtcNow;
-                        }
                     }
 
-                    transactionLines.Add(
-                        new InventoryTransactionLine
+                    // -----------------------------------------
+                    // 8. CREATE INVENTORY MOVEMENT
+                    // -----------------------------------------
+
+                    movements.Add(
+                        new InventoryPostingService.InventoryMovement
                         {
                             LotId = line.LotId,
+
                             FromBinId = difference < 0
                                 ? line.BinId
                                 : null,
+
                             ToBinId = difference > 0
                                 ? line.BinId
                                 : null,
+
                             Quantity = Math.Abs(difference),
+
                             UomId = lot.Item.BaseUomId,
-                            LineRemarks = "Stock adjustment"
+
+                            StockStatus = "AVAILABLE",
+
+                            Remarks =
+                                $"Stock adjustment {adjustment.AdjustmentNumber}, line {line.AdjustmentLineId}"
                         });
                 }
 
-                var now = DateTime.UtcNow;
+                // -----------------------------------------
+                // 9. POST INVENTORY TRANSACTION
+                // -----------------------------------------
 
-                var inventoryTransaction = new InventoryTransaction
+                InventoryTransaction? inventoryTransaction = null;
+
+                if (movements.Count > 0)
                 {
-                    TransactionNumber = $"ADJ-{Guid.NewGuid():N}",
-                    TransactionType = "ADJUSTMENT",
-                    TransactionDate = now,
-                    ReferenceNumber = adjustment.AdjustmentNumber,
-                    Remarks = adjustment.AdjustmentReason,
-                    Status = "POSTED",
-                    CreatedBy = currentUserId.Value,
-                    PostedBy = currentUserId.Value,
-                    PostedAt = now,
-                    InventoryTransactionLines = transactionLines
-                };
+                    inventoryTransaction =
+                        await _inventoryPostingService.PostAsync(
+                            transactionNumber:
+                                $"ADJ-{Guid.NewGuid():N}",
 
-                _context.InventoryTransactions.Add(inventoryTransaction);
+                            transactionType:
+                                "ADJUSTMENT",
+
+                            referenceNumber:
+                                adjustment.AdjustmentNumber,
+
+                            remarks:
+                                adjustment.AdjustmentReason,
+
+                            createdBy:
+                                currentUserId.Value,
+
+                            postedBy:
+                                currentUserId.Value,
+
+                            movements:
+                                movements,
+
+                            cancellationToken:
+                                cancellationToken);
+                }
+
+                // -----------------------------------------
+                // 10. UPDATE ADJUSTMENT STATUS
+                // -----------------------------------------
+
+                var now = DateTime.UtcNow;
 
                 adjustment.Status = "POSTED";
                 adjustment.PostedAt = now;
 
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
+                await _context.SaveChangesAsync(cancellationToken);
+
+                // -----------------------------------------
+                // 11. COMMIT TRANSACTION
+                // -----------------------------------------
+
+                await transaction.CommitAsync(cancellationToken);
 
                 return Ok(new
                 {
-                    message = "Stock adjustment posted successfully.",
+                    message = movements.Count > 0
+                        ? "Stock adjustment posted successfully."
+                        : "Stock adjustment posted successfully. No inventory changes were required.",
+
                     adjustmentId = adjustment.AdjustmentId,
+
                     adjustmentNumber = adjustment.AdjustmentNumber,
+
                     adjustmentStatus = adjustment.Status,
+
+                    inventoryTransactionId =
+                        inventoryTransaction?.TransactionId,
+
                     inventoryTransactionNumber =
-                        inventoryTransaction.TransactionNumber,
+                        inventoryTransaction?.TransactionNumber,
+
                     inventoryTransactionType =
-                        inventoryTransaction.TransactionType,
+                        inventoryTransaction?.TransactionType,
+
                     inventoryTransactionStatus =
-                        inventoryTransaction.Status,
+                        inventoryTransaction?.Status,
+
                     postedAt = adjustment.PostedAt,
+
+                    totalLines = lines.Count,
+
+                    changedLines = movements.Count,
 
                     lines = lines.Select(l => new
                     {
@@ -914,9 +1004,27 @@ namespace WMS.API.Controllers
                     })
                 });
             }
+            catch (InvalidOperationException ex)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+
+                return BadRequest(new
+                {
+                    message = ex.Message
+                });
+            }
+            catch (DbUpdateException)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+
+                return Conflict(new
+                {
+                    message = "Unable to post stock adjustment because of a database constraint or inventory conflict."
+                });
+            }
             catch
             {
-                await transaction.RollbackAsync();
+                await transaction.RollbackAsync(cancellationToken);
                 throw;
             }
         }
