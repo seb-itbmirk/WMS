@@ -3,6 +3,7 @@ using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using WMS.API.Data;
 using WMS.API.Models;
 
@@ -15,13 +16,16 @@ public class SalesOrderAllocationController : ControllerBase
     private const string ReferenceType = "SALES_ORDER";
 
     private readonly WmsDbContext _context;
+    private readonly ILogger<SalesOrderAllocationController> _logger;
 
-    public SalesOrderAllocationController(WmsDbContext context)
+    public SalesOrderAllocationController(
+        WmsDbContext context,
+        ILogger<SalesOrderAllocationController> logger)
     {
         _context = context;
+        _logger = logger;
     }
 
-    // GET: api/sales-orders/1/allocation
     [HttpGet]
     public async Task<IActionResult> GetAllocations(long salesOrderId)
     {
@@ -29,12 +33,7 @@ public class SalesOrderAllocationController : ControllerBase
             .AnyAsync(s => s.SalesOrderId == salesOrderId);
 
         if (!orderExists)
-        {
-            return NotFound(new
-            {
-                message = "Sales order not found."
-            });
-        }
+            return NotFound(new { message = "Sales order not found." });
 
         var reservations = await _context.InventoryReservations
             .AsNoTracking()
@@ -68,7 +67,6 @@ public class SalesOrderAllocationController : ControllerBase
         return Ok(reservations);
     }
 
-    // POST: api/sales-orders/1/allocation
     [HttpPost]
     public async Task<IActionResult> Allocate(long salesOrderId)
     {
@@ -86,45 +84,34 @@ public class SalesOrderAllocationController : ControllerBase
                     s.SalesOrderId == salesOrderId);
 
             if (order == null)
-            {
-                await transaction.RollbackAsync();
-
-                return NotFound(new
-                {
-                    message = "Sales order not found."
-                });
-            }
+                return await RollbackAndReturn(
+                    transaction,
+                    NotFound(new { message = "Sales order not found." }));
 
             if (order.Status != "DRAFT")
-            {
-                await transaction.RollbackAsync();
+                return await RollbackAndReturn(
+                    transaction,
+                    BadRequest(new
+                    {
+                        message = "Only draft sales orders can be allocated.",
+                        currentStatus = order.Status
+                    }));
 
-                return BadRequest(new
-                {
-                    message = "Only draft sales orders can be allocated.",
-                    currentStatus = order.Status
-                });
-            }
-
-            if (!order.Warehouse.IsActive)
-            {
-                await transaction.RollbackAsync();
-
-                return BadRequest(new
-                {
-                    message = "The selected warehouse is inactive."
-                });
-            }
+            if (order.Warehouse == null || !order.Warehouse.IsActive)
+                return await RollbackAndReturn(
+                    transaction,
+                    BadRequest(new
+                    {
+                        message = "The selected warehouse is inactive or unavailable."
+                    }));
 
             if (!order.SalesOrderLines.Any())
-            {
-                await transaction.RollbackAsync();
-
-                return BadRequest(new
-                {
-                    message = "Sales order has no item lines."
-                });
-            }
+                return await RollbackAndReturn(
+                    transaction,
+                    BadRequest(new
+                    {
+                        message = "Sales order has no item lines."
+                    }));
 
             var existingReservations = await _context.InventoryReservations
                 .AnyAsync(r =>
@@ -133,14 +120,12 @@ public class SalesOrderAllocationController : ControllerBase
                     r.Status == "ACTIVE");
 
             if (existingReservations)
-            {
-                await transaction.RollbackAsync();
-
-                return BadRequest(new
-                {
-                    message = "This sales order already has active inventory reservations."
-                });
-            }
+                return await RollbackAndReturn(
+                    transaction,
+                    Conflict(new
+                    {
+                        message = "This sales order already has active inventory reservations."
+                    }));
 
             var createdBy = long.TryParse(
                 User.FindFirstValue(ClaimTypes.NameIdentifier),
@@ -149,56 +134,55 @@ public class SalesOrderAllocationController : ControllerBase
                     : (long?)null;
 
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
             var allocationResults = new List<object>();
 
             foreach (var line in order.SalesOrderLines)
             {
                 var item = line.Item;
 
-                if (!item.IsActive)
-                {
-                    await transaction.RollbackAsync();
-
-                    return BadRequest(new
-                    {
-                        message = $"Item {item.ItemCode} is inactive.",
-                        itemCode = item.ItemCode
-                    });
-                }
+                if (item == null || !item.IsActive)
+                    return await RollbackAndReturn(
+                        transaction,
+                        BadRequest(new
+                        {
+                            message = "An item on this order is inactive or unavailable.",
+                            itemId = line.ItemId
+                        }));
 
                 if (line.OrderedQuantity <= 0)
-                {
-                    await transaction.RollbackAsync();
+                    return await RollbackAndReturn(
+                        transaction,
+                        BadRequest(new
+                        {
+                            message = $"Invalid ordered quantity for {item.ItemCode}."
+                        }));
 
-                    return BadRequest(new
-                    {
-                        message = $"Invalid ordered quantity for {item.ItemCode}."
-                    });
-                }
-
-                // Convert sales order quantity into the item's base UOM.
                 var conversionResult = await ConvertToBaseUom(
                     line.UomId,
                     item.BaseUomId,
                     line.OrderedQuantity);
 
                 if (conversionResult.Error != null)
-                {
-                    await transaction.RollbackAsync();
-
-                    return BadRequest(new
-                    {
-                        message = conversionResult.Error,
-                        itemCode = item.ItemCode,
-                        orderUomId = line.UomId,
-                        baseUomId = item.BaseUomId
-                    });
-                }
+                    return await RollbackAndReturn(
+                        transaction,
+                        BadRequest(new
+                        {
+                            message = conversionResult.Error,
+                            itemCode = item.ItemCode,
+                            orderUomId = line.UomId,
+                            baseUomId = item.BaseUomId
+                        }));
 
                 var requiredBaseQuantity = conversionResult.Quantity;
 
-                // Retrieve eligible stock in the sales order warehouse.
+                if (requiredBaseQuantity <= 0)
+                    return await RollbackAndReturn(
+                        transaction,
+                        BadRequest(new
+                        {
+                            message = $"Invalid converted quantity for {item.ItemCode}."
+                        }));
+
                 var balances = await _context.InventoryBalances
                     .Include(b => b.Lot)
                     .Include(b => b.Bin)
@@ -220,7 +204,6 @@ public class SalesOrderAllocationController : ControllerBase
                         ))
                     .ToListAsync();
 
-                // Apply the item's stock rotation method.
                 if (item.StockRotationMethod == "FIFO")
                 {
                     balances = balances
@@ -241,36 +224,35 @@ public class SalesOrderAllocationController : ControllerBase
                 }
                 else
                 {
-                    await transaction.RollbackAsync();
-
-                    return BadRequest(new
-                    {
-                        message = $"Unsupported stock rotation method for {item.ItemCode}.",
-                        stockRotationMethod = item.StockRotationMethod
-                    });
+                    return await RollbackAndReturn(
+                        transaction,
+                        BadRequest(new
+                        {
+                            message = $"Unsupported stock rotation method for {item.ItemCode}.",
+                            stockRotationMethod = item.StockRotationMethod
+                        }));
                 }
 
                 var availableTotal = balances.Sum(b =>
                     b.QuantityOnHand - b.QuantityReserved);
 
-                // Do not partially allocate an order.
                 if (availableTotal < requiredBaseQuantity)
                 {
-                    await transaction.RollbackAsync();
-
-                    return BadRequest(new
-                    {
-                        message = "Insufficient available inventory. No stock was allocated.",
-                        itemCode = item.ItemCode,
-                        itemName = item.ItemName,
-                        orderedQuantity = line.OrderedQuantity,
-                        orderUomId = line.UomId,
-                        requiredBaseQuantity,
-                        availableBaseQuantity = availableTotal,
-                        baseUomId = item.BaseUomId,
-                        shortageBaseQuantity =
-                            requiredBaseQuantity - availableTotal
-                    });
+                    return await RollbackAndReturn(
+                        transaction,
+                        BadRequest(new
+                        {
+                            message = "Insufficient available inventory. No stock was allocated.",
+                            itemCode = item.ItemCode,
+                            itemName = item.ItemName,
+                            orderedQuantity = line.OrderedQuantity,
+                            orderUomId = line.UomId,
+                            requiredBaseQuantity,
+                            availableBaseQuantity = availableTotal,
+                            baseUomId = item.BaseUomId,
+                            shortageBaseQuantity =
+                                requiredBaseQuantity - availableTotal
+                        }));
                 }
 
                 var remainingQuantity = requiredBaseQuantity;
@@ -278,41 +260,34 @@ public class SalesOrderAllocationController : ControllerBase
                 foreach (var balance in balances)
                 {
                     if (remainingQuantity <= 0)
-                    {
                         break;
-                    }
 
                     var availableQuantity =
                         balance.QuantityOnHand -
                         balance.QuantityReserved;
 
                     if (availableQuantity <= 0)
-                    {
                         continue;
-                    }
 
                     var reserveQuantity = Math.Min(
                         availableQuantity,
                         remainingQuantity);
 
-                    // Update the inventory balance.
                     balance.QuantityReserved += reserveQuantity;
                     balance.UpdatedAt = DateTime.UtcNow;
 
-                    // Record the reservation against the sales order.
-                    var reservation = new InventoryReservation
-                    {
-                        LotId = balance.LotId,
-                        BinId = balance.BinId,
-                        ReferenceType = ReferenceType,
-                        ReferenceId = order.SalesOrderId,
-                        ReservedQuantity = reserveQuantity,
-                        Status = "ACTIVE",
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedBy = createdBy
-                    };
-
-                    _context.InventoryReservations.Add(reservation);
+                    _context.InventoryReservations.Add(
+                        new InventoryReservation
+                        {
+                            LotId = balance.LotId,
+                            BinId = balance.BinId,
+                            ReferenceType = ReferenceType,
+                            ReferenceId = order.SalesOrderId,
+                            ReservedQuantity = reserveQuantity,
+                            Status = "ACTIVE",
+                            CreatedAt = DateTime.UtcNow,
+                            CreatedBy = createdBy
+                        });
 
                     allocationResults.Add(new
                     {
@@ -331,22 +306,18 @@ public class SalesOrderAllocationController : ControllerBase
                 }
 
                 if (remainingQuantity > 0)
-                {
-                    await transaction.RollbackAsync();
-
-                    return Conflict(new
-                    {
-                        message = "Inventory changed during allocation. Please retry."
-                    });
-                }
+                    return await RollbackAndReturn(
+                        transaction,
+                        Conflict(new
+                        {
+                            message = "Inventory changed during allocation. Please retry."
+                        }));
             }
 
-            // Mark the entire order as allocated.
             order.Status = "ALLOCATED";
             order.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-
             await transaction.CommitAsync();
 
             return Ok(new
@@ -358,9 +329,28 @@ public class SalesOrderAllocationController : ControllerBase
                 allocations = allocationResults
             });
         }
-        catch (Exception)
+        catch (PostgresException ex) when (ex.SqlState == "40001")
         {
             await transaction.RollbackAsync();
+
+            _logger.LogWarning(
+                ex,
+                "Serialization conflict while allocating sales order {SalesOrderId}",
+                salesOrderId);
+
+            return Conflict(new
+            {
+                message = "Inventory was modified by another transaction. Please retry the allocation."
+            });
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+
+            _logger.LogError(
+                ex,
+                "Error allocating sales order {SalesOrderId}",
+                salesOrderId);
 
             return StatusCode(500, new
             {
@@ -369,8 +359,6 @@ public class SalesOrderAllocationController : ControllerBase
         }
     }
 
-    // DELETE: api/sales-orders/1/allocation
-    // Release all active reservations for a draft or allocated order.
     [HttpDelete]
     public async Task<IActionResult> ReleaseAllocations(long salesOrderId)
     {
@@ -385,25 +373,18 @@ public class SalesOrderAllocationController : ControllerBase
                     s.SalesOrderId == salesOrderId);
 
             if (order == null)
-            {
-                await transaction.RollbackAsync();
-
-                return NotFound(new
-                {
-                    message = "Sales order not found."
-                });
-            }
+                return await RollbackAndReturn(
+                    transaction,
+                    NotFound(new { message = "Sales order not found." }));
 
             if (order.Status != "ALLOCATED")
-            {
-                await transaction.RollbackAsync();
-
-                return BadRequest(new
-                {
-                    message = "Only allocated sales orders can release reservations.",
-                    currentStatus = order.Status
-                });
-            }
+                return await RollbackAndReturn(
+                    transaction,
+                    BadRequest(new
+                    {
+                        message = "Only allocated sales orders can release reservations.",
+                        currentStatus = order.Status
+                    }));
 
             var reservations = await _context.InventoryReservations
                 .Where(r =>
@@ -412,62 +393,94 @@ public class SalesOrderAllocationController : ControllerBase
                     r.Status == "ACTIVE")
                 .ToListAsync();
 
-            var lotIds = reservations
-                .Select(r => r.LotId)
+            if (!reservations.Any())
+                return await RollbackAndReturn(
+                    transaction,
+                    Conflict(new
+                    {
+                        message = "The sales order is marked as allocated but has no active inventory reservations."
+                    }));
+
+            // Aggregate quantities by exact lot/bin combination.
+            var reservationGroups = reservations
+                .GroupBy(r => new { r.LotId, r.BinId })
+                .Select(g => new
+                {
+                    g.Key.LotId,
+                    g.Key.BinId,
+                    Quantity = g.Sum(r => r.ReservedQuantity)
+                })
+                .ToList();
+
+            if (reservationGroups.Any(g => g.Quantity <= 0))
+                return await RollbackAndReturn(
+                    transaction,
+                    Conflict(new
+                    {
+                        message = "Invalid reservation quantities were found."
+                    }));
+
+            var lotIds = reservationGroups
+                .Select(g => g.LotId)
                 .Distinct()
                 .ToList();
 
-            var binIds = reservations
-                .Select(r => r.BinId)
+            var binIds = reservationGroups
+                .Select(g => g.BinId)
                 .Distinct()
                 .ToList();
 
             var balances = await _context.InventoryBalances
                 .Where(b =>
                     lotIds.Contains(b.LotId) &&
-                    binIds.Contains(b.BinId))
+                    binIds.Contains(b.BinId) &&
+                    b.StockStatus == "AVAILABLE")
                 .ToListAsync();
 
             var balanceLookup = balances.ToDictionary(
                 b => (b.LotId, b.BinId));
 
-            foreach (var reservation in reservations)
+            foreach (var group in reservationGroups)
             {
                 if (!balanceLookup.TryGetValue(
-                    (reservation.LotId, reservation.BinId),
+                    (group.LotId, group.BinId),
                     out var balance))
                 {
-                    await transaction.RollbackAsync();
-
-                    return Conflict(new
-                    {
-                        message = "An inventory balance associated with a reservation could not be found.",
-                        reservationId = reservation.ReservationId
-                    });
+                    return await RollbackAndReturn(
+                        transaction,
+                        Conflict(new
+                        {
+                            message = "The AVAILABLE inventory balance associated with a reservation could not be found.",
+                            lotId = group.LotId,
+                            binId = group.BinId
+                        }));
                 }
 
-                if (balance.QuantityReserved < reservation.ReservedQuantity)
+                if (balance.QuantityReserved < group.Quantity)
                 {
-                    await transaction.RollbackAsync();
-
-                    return Conflict(new
-                    {
-                        message = "Inventory reserved quantity is inconsistent.",
-                        reservationId = reservation.ReservationId
-                    });
+                    return await RollbackAndReturn(
+                        transaction,
+                        Conflict(new
+                        {
+                            message = "Inventory reserved quantity is inconsistent.",
+                            lotId = group.LotId,
+                            binId = group.BinId,
+                            requiredReleaseQuantity = group.Quantity,
+                            balanceReservedQuantity = balance.QuantityReserved
+                        }));
                 }
 
-                balance.QuantityReserved -= reservation.ReservedQuantity;
+                balance.QuantityReserved -= group.Quantity;
                 balance.UpdatedAt = DateTime.UtcNow;
-
-                reservation.Status = "RELEASED";
             }
+
+            foreach (var reservation in reservations)
+                reservation.Status = "RELEASED";
 
             order.Status = "DRAFT";
             order.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-
             await transaction.CommitAsync();
 
             return Ok(new
@@ -476,12 +489,32 @@ public class SalesOrderAllocationController : ControllerBase
                 salesOrderId = order.SalesOrderId,
                 salesOrderNumber = order.SalesOrderNumber,
                 status = order.Status,
-                releasedReservations = reservations.Count
+                releasedReservations = reservations.Count,
+                releasedBalanceGroups = reservationGroups.Count
             });
         }
-        catch (Exception)
+        catch (PostgresException ex) when (ex.SqlState == "40001")
         {
             await transaction.RollbackAsync();
+
+            _logger.LogWarning(
+                ex,
+                "Serialization conflict while releasing sales order {SalesOrderId}",
+                salesOrderId);
+
+            return Conflict(new
+            {
+                message = "Inventory was modified by another transaction. Please retry the release."
+            });
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+
+            _logger.LogError(
+                ex,
+                "Error releasing sales order allocations {SalesOrderId}",
+                salesOrderId);
 
             return StatusCode(500, new
             {
@@ -490,16 +523,21 @@ public class SalesOrderAllocationController : ControllerBase
         }
     }
 
-    // Convert a quantity from the sales UOM to the item's base UOM.
+    private async Task<IActionResult> RollbackAndReturn(
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+        IActionResult result)
+    {
+        await transaction.RollbackAsync();
+        return result;
+    }
+
     private async Task<(decimal Quantity, string? Error)> ConvertToBaseUom(
         long fromUomId,
         long baseUomId,
         decimal quantity)
     {
         if (fromUomId == baseUomId)
-        {
             return (quantity, null);
-        }
 
         var directConversion = await _context.UomConversions
             .FirstOrDefaultAsync(c =>
@@ -509,14 +547,11 @@ public class SalesOrderAllocationController : ControllerBase
         if (directConversion != null)
         {
             if (directConversion.ConversionFactor <= 0)
-            {
                 return (0, "Invalid UOM conversion factor.");
-            }
 
             return (
                 quantity * directConversion.ConversionFactor,
-                null
-            );
+                null);
         }
 
         var reverseConversion = await _context.UomConversions
@@ -527,19 +562,15 @@ public class SalesOrderAllocationController : ControllerBase
         if (reverseConversion != null)
         {
             if (reverseConversion.ConversionFactor <= 0)
-            {
                 return (0, "Invalid UOM conversion factor.");
-            }
 
             return (
                 quantity / reverseConversion.ConversionFactor,
-                null
-            );
+                null);
         }
 
         return (
             0,
-            "No UOM conversion exists between the sales unit and the item's base unit."
-        );
+            "No UOM conversion exists between the sales unit and the item's base unit.");
     }
 }

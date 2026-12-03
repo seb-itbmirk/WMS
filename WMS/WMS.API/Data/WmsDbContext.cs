@@ -42,6 +42,8 @@ public partial class WmsDbContext : DbContext
 
     public virtual DbSet<Item> Items { get; set; }
 
+    public virtual DbSet<Dispatch> Dispatches { get; set; }
+
     public virtual DbSet<ItemBarcode> ItemBarcodes { get; set; }
 
     public virtual DbSet<ItemCategory> ItemCategories { get; set; }
@@ -62,6 +64,14 @@ public partial class WmsDbContext : DbContext
 
     public virtual DbSet<ProductionOrder> ProductionOrders { get; set; }
 
+    public virtual DbSet<PackingTask> PackingTasks { get; set; }
+
+    public virtual DbSet<PackingTaskLine> PackingTaskLines { get; set; }
+    public virtual DbSet<PickingTask> PickingTasks { get; set; }
+
+    public virtual DbSet<PickingTaskLine> PickingTaskLines { get; set; }
+
+
     public virtual DbSet<ProductionOutput> ProductionOutputs { get; set; }
 
     public virtual DbSet<ProductionWaste> ProductionWastes { get; set; }
@@ -81,6 +91,8 @@ public partial class WmsDbContext : DbContext
     public virtual DbSet<QualityStatusHistory> QualityStatusHistories { get; set; }
 
     public virtual DbSet<Role> Roles { get; set; }
+
+    public virtual DbSet<DeliveryTrackingEvent> DeliveryTrackingEvents { get; set; }
 
     public virtual DbSet<StockAdjustment> StockAdjustments { get; set; }
 
@@ -501,6 +513,8 @@ public partial class WmsDbContext : DbContext
                 .HasColumnName("phone");
         });
 
+
+
         // SALES ORDER
         modelBuilder.Entity<SalesOrder>(entity =>
         {
@@ -603,6 +617,279 @@ public partial class WmsDbContext : DbContext
                 .HasForeignKey(d => d.UomId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("sales_order_lines_uom_fkey");
+        });
+
+        // ==========================================
+        // PACKING TASK
+        // ==========================================
+        modelBuilder.Entity<PackingTask>(entity =>
+        {
+            entity.HasKey(e => e.PackingTaskId)
+                .HasName("packing_tasks_pkey");
+
+            entity.ToTable("packing_tasks");
+
+            entity.HasIndex(e => e.PackingTaskNumber)
+                .IsUnique()
+                .HasDatabaseName("packing_tasks_number_unique");
+
+            entity.HasIndex(e => e.PickingTaskId)
+                .IsUnique()
+                .HasDatabaseName("packing_tasks_picking_task_unique");
+
+            entity.Property(e => e.PackingTaskId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("packing_task_id");
+
+            entity.Property(e => e.PackingTaskNumber)
+                .HasMaxLength(50)
+                .HasColumnName("packing_task_number");
+
+            entity.Property(e => e.PickingTaskId)
+                .HasColumnName("picking_task_id");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'PENDING'::character varying")
+                .HasColumnName("status");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+
+            entity.Property(e => e.StartedAt)
+                .HasColumnName("started_at");
+
+            entity.Property(e => e.CompletedAt)
+                .HasColumnName("completed_at");
+
+            entity.Property(e => e.PackedBy)
+                .HasColumnName("packed_by");
+
+            entity.Property(e => e.Remarks)
+                .HasColumnName("remarks");
+
+            entity.HasOne(e => e.PickingTask)
+                .WithMany()
+                .HasForeignKey(e => e.PickingTaskId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("packing_tasks_picking_task_id_fkey");
+
+            entity.HasOne(e => e.PackedByNavigation)
+                .WithMany()
+                .HasForeignKey(e => e.PackedBy)
+                .HasConstraintName("packing_tasks_packed_by_fkey");
+        });
+
+        // ==========================================
+        // PACKING TASK LINE
+        // ==========================================
+        modelBuilder.Entity<PackingTaskLine>(entity =>
+        {
+            entity.HasKey(e => e.PackingTaskLineId)
+                .HasName("packing_task_lines_pkey");
+
+            entity.ToTable("packing_task_lines");
+
+            entity.HasIndex(e => e.PackingTaskId)
+                .HasDatabaseName("ix_packing_task_lines_packing_task_id");
+
+            entity.HasIndex(e => e.PickingTaskLineId)
+                .HasDatabaseName("ix_packing_task_lines_picking_task_line_id");
+
+            entity.Property(e => e.PackingTaskLineId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("packing_task_line_id");
+
+            entity.Property(e => e.PackingTaskId)
+                .HasColumnName("packing_task_id");
+
+            entity.Property(e => e.PickingTaskLineId)
+                .HasColumnName("picking_task_line_id");
+
+            entity.Property(e => e.PackageNumber)
+                .HasMaxLength(100)
+                .HasColumnName("package_number");
+
+            entity.Property(e => e.QuantityToPack)
+                .HasPrecision(18, 6)
+                .HasColumnName("quantity_to_pack");
+
+            entity.Property(e => e.QuantityPacked)
+                .HasPrecision(18, 6)
+                .HasDefaultValue(0m)
+                .HasColumnName("quantity_packed");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'PENDING'::character varying")
+                .HasColumnName("status");
+
+            entity.Property(e => e.PackedAt)
+                .HasColumnName("packed_at");
+
+            entity.Property(e => e.PackedBy)
+                .HasColumnName("packed_by");
+
+            entity.Property(e => e.Remarks)
+                .HasColumnName("remarks");
+
+            entity.HasOne(e => e.PackingTask)
+                .WithMany(p => p.PackingTaskLines)
+                .HasForeignKey(e => e.PackingTaskId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("packing_task_lines_packing_task_id_fkey");
+
+            entity.HasOne(e => e.PickingTaskLine)
+                .WithMany()
+                .HasForeignKey(e => e.PickingTaskLineId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("packing_task_lines_picking_task_line_id_fkey");
+
+            entity.HasOne(e => e.PackedByNavigation)
+                .WithMany()
+                .HasForeignKey(e => e.PackedBy)
+                .HasConstraintName("packing_task_lines_packed_by_fkey");
+        });
+
+
+        // =============================================
+        // DELIVERY TRACKING EVENTS
+        // =============================================
+
+        modelBuilder.Entity<DeliveryTrackingEvent>(entity =>
+        {
+            entity.HasKey(e => e.DeliveryTrackingEventId)
+                .HasName("delivery_tracking_events_pkey");
+
+            entity.ToTable("delivery_tracking_events");
+
+            entity.HasIndex(e => e.DispatchId)
+                .HasDatabaseName("ix_delivery_tracking_events_dispatch_id");
+
+            entity.Property(e => e.DeliveryTrackingEventId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("delivery_tracking_event_id");
+
+            entity.Property(e => e.DispatchId)
+                .HasColumnName("dispatch_id");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(30)
+                .HasColumnName("status");
+
+            entity.Property(e => e.Location)
+                .HasMaxLength(250)
+                .HasColumnName("location");
+
+            entity.Property(e => e.Description)
+                .HasMaxLength(1000)
+                .HasColumnName("description");
+
+            entity.Property(e => e.EventAt)
+                .HasColumnName("event_at");
+
+            entity.Property(e => e.RecordedBy)
+                .HasColumnName("recorded_by");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+
+            entity.HasOne(e => e.Dispatch)
+                .WithMany()
+                .HasForeignKey(e => e.DispatchId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("delivery_tracking_events_dispatch_id_fkey");
+
+            entity.HasOne(e => e.RecordedByNavigation)
+                .WithMany()
+                .HasForeignKey(e => e.RecordedBy)
+                .HasConstraintName("delivery_tracking_events_recorded_by_fkey");
+        });
+
+
+        // =============================================
+        // DISPATCH
+        // =============================================
+
+        modelBuilder.Entity<Dispatch>(entity =>
+        {
+            entity.HasKey(e => e.DispatchId)
+                .HasName("dispatches_pkey");
+
+            entity.ToTable("dispatches");
+
+            entity.HasIndex(e => e.DispatchNumber)
+                .IsUnique()
+                .HasDatabaseName("dispatches_number_unique");
+
+            entity.HasIndex(e => e.PackingTaskId)
+                .IsUnique()
+                .HasDatabaseName("dispatches_packing_task_unique");
+
+            entity.Property(e => e.DispatchId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("dispatch_id");
+
+            entity.Property(e => e.DispatchNumber)
+                .HasMaxLength(50)
+                .HasColumnName("dispatch_number");
+
+            entity.Property(e => e.PackingTaskId)
+                .HasColumnName("packing_task_id");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(30)
+                .HasDefaultValueSql("'PENDING'::character varying")
+                .HasColumnName("status");
+
+            entity.Property(e => e.CarrierName)
+                .HasMaxLength(150)
+                .HasColumnName("carrier_name");
+
+            entity.Property(e => e.TrackingNumber)
+                .HasMaxLength(100)
+                .HasColumnName("tracking_number");
+
+            entity.Property(e => e.VehicleNumber)
+                .HasMaxLength(50)
+                .HasColumnName("vehicle_number");
+
+            entity.Property(e => e.DriverName)
+                .HasMaxLength(150)
+                .HasColumnName("driver_name");
+
+            entity.Property(e => e.DriverContactNumber)
+                .HasMaxLength(50)
+                .HasColumnName("driver_contact_number");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+
+            entity.Property(e => e.DispatchedAt)
+                .HasColumnName("dispatched_at");
+
+            entity.Property(e => e.DeliveredAt)
+                .HasColumnName("delivered_at");
+
+            entity.Property(e => e.DispatchedBy)
+                .HasColumnName("dispatched_by");
+
+            entity.Property(e => e.Remarks)
+                .HasColumnName("remarks");
+
+            entity.HasOne(e => e.PackingTask)
+                .WithMany()
+                .HasForeignKey(e => e.PackingTaskId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("dispatches_packing_task_id_fkey");
+
+            entity.HasOne(e => e.DispatchedByNavigation)
+                .WithMany()
+                .HasForeignKey(e => e.DispatchedBy)
+                .HasConstraintName("dispatches_dispatched_by_fkey");
         });
 
         modelBuilder.Entity<GoodsReceipt>(entity =>
@@ -2190,7 +2477,149 @@ public partial class WmsDbContext : DbContext
         });
 
         OnModelCreatingPartial(modelBuilder);
-    }
 
+        // PICKING TASK
+        modelBuilder.Entity<PickingTask>(entity =>
+        {
+            entity.HasKey(e => e.PickingTaskId)
+                .HasName("picking_tasks_pkey");
+
+            entity.ToTable("picking_tasks");
+
+            entity.HasIndex(e => e.PickingTaskNumber)
+                .IsUnique()
+                .HasDatabaseName("picking_tasks_number_unique");
+
+            entity.HasIndex(e => e.SalesOrderId)
+                .HasDatabaseName("idx_picking_tasks_sales_order");
+
+            entity.HasIndex(e => e.Status)
+                .HasDatabaseName("idx_picking_tasks_status");
+
+            entity.Property(e => e.PickingTaskId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("picking_task_id");
+
+            entity.Property(e => e.PickingTaskNumber)
+                .HasMaxLength(50)
+                .IsRequired()
+                .HasColumnName("picking_task_number");
+
+            entity.Property(e => e.SalesOrderId)
+                .HasColumnName("sales_order_id");
+
+            entity.Property(e => e.AssignedTo)
+                .HasColumnName("assigned_to");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(30)
+                .HasDefaultValueSql("'PENDING'::character varying")
+                .HasColumnName("status");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+
+            entity.Property(e => e.StartedAt)
+                .HasColumnName("started_at");
+
+            entity.Property(e => e.CompletedAt)
+                .HasColumnName("completed_at");
+
+            entity.Property(e => e.Remarks)
+                .HasColumnName("remarks");
+
+            entity.HasOne(e => e.SalesOrder)
+                .WithMany()
+                .HasForeignKey(e => e.SalesOrderId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("picking_tasks_sales_order_id_fkey");
+
+            entity.HasOne(e => e.AssignedToNavigation)
+                .WithMany()
+                .HasForeignKey(e => e.AssignedTo)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("picking_tasks_assigned_to_fkey");
+        });
+
+        // PICKING TASK LINE
+        modelBuilder.Entity<PickingTaskLine>(entity =>
+        {
+            entity.HasKey(e => e.PickingTaskLineId)
+                .HasName("picking_task_lines_pkey");
+
+            entity.ToTable("picking_task_lines");
+
+            entity.HasIndex(e => e.PickingTaskId)
+                .HasDatabaseName("idx_picking_task_lines_task");
+
+            entity.HasIndex(e => e.ReservationId)
+                .IsUnique()
+                .HasDatabaseName("picking_task_lines_reservation_unique");
+
+            entity.HasIndex(e => e.SalesOrderLineId)
+                .HasDatabaseName("idx_picking_task_lines_sales_order_line");
+
+            entity.Property(e => e.PickingTaskLineId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("picking_task_line_id");
+
+            entity.Property(e => e.PickingTaskId)
+                .HasColumnName("picking_task_id");
+
+            entity.Property(e => e.ReservationId)
+                .HasColumnName("reservation_id");
+
+            entity.Property(e => e.SalesOrderLineId)
+                .HasColumnName("sales_order_line_id");
+
+            entity.Property(e => e.QuantityToPick)
+                .HasPrecision(18, 6)
+                .HasColumnName("quantity_to_pick");
+
+            entity.Property(e => e.QuantityPicked)
+                .HasPrecision(18, 6)
+                .HasDefaultValue(0m)
+                .HasColumnName("quantity_picked");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'PENDING'::character varying")
+                .HasColumnName("status");
+
+            entity.Property(e => e.PickedAt)
+                .HasColumnName("picked_at");
+
+            entity.Property(e => e.PickedBy)
+                .HasColumnName("picked_by");
+
+            entity.Property(e => e.Remarks)
+                .HasColumnName("remarks");
+
+            entity.HasOne(e => e.PickingTask)
+                .WithMany(e => e.PickingTaskLines)
+                .HasForeignKey(e => e.PickingTaskId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("picking_task_lines_picking_task_id_fkey");
+
+            entity.HasOne(e => e.Reservation)
+                .WithMany()
+                .HasForeignKey(e => e.ReservationId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("picking_task_lines_reservation_id_fkey");
+
+            entity.HasOne(e => e.SalesOrderLine)
+                .WithMany()
+                .HasForeignKey(e => e.SalesOrderLineId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("picking_task_lines_sales_order_line_id_fkey");
+
+            entity.HasOne(e => e.PickedByNavigation)
+                .WithMany()
+                .HasForeignKey(e => e.PickedBy)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("picking_task_lines_picked_by_fkey");
+        });
+    }
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }
