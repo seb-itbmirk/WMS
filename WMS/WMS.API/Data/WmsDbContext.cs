@@ -22,6 +22,10 @@ public partial class WmsDbContext : DbContext
 
     public virtual DbSet<Customer> Customers { get; set; }
 
+    public virtual DbSet<SalesOrder> SalesOrders { get; set; }
+
+    public virtual DbSet<SalesOrderLine> SalesOrderLines { get; set; }
+
     public virtual DbSet<GoodsReceipt> GoodsReceipts { get; set; }
 
     public virtual DbSet<GoodsReceiptLine> GoodsReceiptLines { get; set; }
@@ -461,6 +465,7 @@ public partial class WmsDbContext : DbContext
                 .HasConstraintName("bom_lines_uom_id_fkey");
         });
 
+
         modelBuilder.Entity<Customer>(entity =>
         {
             entity.HasKey(e => e.CustomerId).HasName("customers_pkey");
@@ -494,6 +499,110 @@ public partial class WmsDbContext : DbContext
             entity.Property(e => e.Phone)
                 .HasMaxLength(50)
                 .HasColumnName("phone");
+        });
+
+        // SALES ORDER
+        modelBuilder.Entity<SalesOrder>(entity =>
+        {
+            entity.HasKey(e => e.SalesOrderId)
+                .HasName("sales_orders_pkey");
+
+            entity.ToTable("sales_orders");
+
+            entity.HasIndex(e => e.SalesOrderNumber)
+                .IsUnique()
+                .HasDatabaseName("sales_orders_number_unique");
+
+            entity.Property(e => e.SalesOrderId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("sales_order_id");
+
+            entity.Property(e => e.SalesOrderNumber)
+                .HasMaxLength(50)
+                .HasColumnName("sales_order_number");
+
+            entity.Property(e => e.CustomerId).HasColumnName("customer_id");
+            entity.Property(e => e.WarehouseId).HasColumnName("warehouse_id");
+            entity.Property(e => e.OrderDate).HasColumnName("order_date");
+            entity.Property(e => e.RequestedDeliveryDate).HasColumnName("requested_delivery_date");
+
+            entity.Property(e => e.Status)
+                .HasMaxLength(30)
+                .HasDefaultValueSql("'DRAFT'::character varying")
+                .HasColumnName("status");
+
+            entity.Property(e => e.Remarks).HasColumnName("remarks");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+
+            entity.Property(e => e.UpdatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("updated_at");
+
+            entity.HasOne(d => d.Customer)
+                .WithMany()
+                .HasForeignKey(d => d.CustomerId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_orders_customer_fkey");
+
+            entity.HasOne(d => d.Warehouse)
+                .WithMany()
+                .HasForeignKey(d => d.WarehouseId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_orders_warehouse_fkey");
+
+            entity.HasOne(d => d.CreatedByNavigation)
+                .WithMany()
+                .HasForeignKey(d => d.CreatedBy)
+                .HasConstraintName("sales_orders_created_by_fkey");
+        });
+
+        // SALES ORDER LINE
+        modelBuilder.Entity<SalesOrderLine>(entity =>
+        {
+            entity.HasKey(e => e.SalesOrderLineId)
+                .HasName("sales_order_lines_pkey");
+
+            entity.ToTable("sales_order_lines");
+
+            entity.Property(e => e.SalesOrderLineId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("sales_order_line_id");
+
+            entity.Property(e => e.SalesOrderId).HasColumnName("sales_order_id");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+
+            entity.Property(e => e.OrderedQuantity)
+                .HasPrecision(18, 6)
+                .HasColumnName("ordered_quantity");
+
+            entity.Property(e => e.UomId).HasColumnName("uom_id");
+            entity.Property(e => e.Remarks).HasColumnName("remarks");
+
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.SalesOrder)
+                .WithMany(p => p.SalesOrderLines)
+                .HasForeignKey(d => d.SalesOrderId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_order_lines_order_fkey");
+
+            entity.HasOne(d => d.Item)
+                .WithMany()
+                .HasForeignKey(d => d.ItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_order_lines_item_fkey");
+
+            entity.HasOne(d => d.Uom)
+                .WithMany()
+                .HasForeignKey(d => d.UomId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_order_lines_uom_fkey");
         });
 
         modelBuilder.Entity<GoodsReceipt>(entity =>

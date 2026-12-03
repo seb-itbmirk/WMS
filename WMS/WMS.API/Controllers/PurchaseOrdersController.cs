@@ -41,6 +41,41 @@ namespace WMS.API.Controllers
             return Ok(purchaseOrders);
         }
 
+        // GET: api/purchase-orders/open-for-receiving
+        [HttpGet("open-for-receiving")]
+        public async Task<IActionResult> GetOpenForReceiving()
+        {
+            var purchaseOrders = await _context.PurchaseOrders
+                .Where(po =>
+                    po.Status == "OPEN" ||
+                    po.Status == "PARTIALLY_RECEIVED")
+                .Select(po => new
+                {
+                    po.PurchaseOrderId,
+                    po.PoNumber,
+                    po.SupplierId,
+                    po.OrderDate,
+                    po.ExpectedDeliveryDate,
+                    po.Status,
+
+                    LineCount = po.PurchaseOrderLines.Count,
+
+                    RemainingQuantity = po.PurchaseOrderLines.Sum(line =>
+                        line.OrderedQuantity -
+                        (line.GoodsReceiptLines
+                            .Where(receiptLine =>
+                                receiptLine.Receipt.Status == "POSTED")
+                            .Sum(receiptLine =>
+                                (decimal?)receiptLine.ReceivedQuantity) ?? 0m))
+                })
+                .Where(po => po.RemainingQuantity > 0)
+                .OrderBy(po => po.ExpectedDeliveryDate)
+                .ThenBy(po => po.PoNumber)
+                .ToListAsync();
+
+            return Ok(purchaseOrders);
+        }
+
         // GET: api/purchase-orders/1
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
@@ -68,7 +103,22 @@ namespace WMS.API.Controllers
                             line.OrderedQuantity,
                             line.UomId,
                             UomCode = line.Uom.UomCode,
-                            line.UnitCost
+                            line.UnitCost,
+
+                            ReceivedQuantity =
+                                line.GoodsReceiptLines
+                                    .Where(receiptLine =>
+                                        receiptLine.Receipt.Status == "POSTED")
+                                    .Sum(receiptLine =>
+                                        (decimal?)receiptLine.ReceivedQuantity) ?? 0m,
+
+                            RemainingQuantity =
+                                line.OrderedQuantity -
+                                (line.GoodsReceiptLines
+                                    .Where(receiptLine =>
+                                        receiptLine.Receipt.Status == "POSTED")
+                                    .Sum(receiptLine =>
+                                        (decimal?)receiptLine.ReceivedQuantity) ?? 0m)
                         })
                         .ToList()
                 })
@@ -240,6 +290,51 @@ namespace WMS.API.Controllers
                 await transaction.RollbackAsync();
                 throw;
             }
+        }
+
+        // POST: api/purchase-orders/1/release
+        [HttpPost("{id:long}/release")]
+        public async Task<IActionResult> Release(long id)
+        {
+            var purchaseOrder = await _context.PurchaseOrders
+                .Include(po => po.PurchaseOrderLines)
+                .FirstOrDefaultAsync(po => po.PurchaseOrderId == id);
+
+            if (purchaseOrder == null)
+            {
+                return NotFound(new
+                {
+                    message = "Purchase order not found."
+                });
+            }
+
+            if (purchaseOrder.Status != "DRAFT")
+            {
+                return BadRequest(new
+                {
+                    message = "Only draft purchase orders can be released."
+                });
+            }
+
+            if (!purchaseOrder.PurchaseOrderLines.Any())
+            {
+                return BadRequest(new
+                {
+                    message = "A purchase order must contain at least one item before it can be released."
+                });
+            }
+
+            purchaseOrder.Status = "OPEN";
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Purchase order released successfully and is now available for receiving.",
+                purchaseOrder.PurchaseOrderId,
+                purchaseOrder.PoNumber,
+                purchaseOrder.Status
+            });
         }
 
         // PUT: api/purchase-orders/1

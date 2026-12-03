@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.GoodsReceipts;
 using WMS.API.Models;
+using Npgsql;
 
 namespace WMS.API.Controllers
 {
@@ -232,6 +233,36 @@ namespace WMS.API.Controllers
 
             var receiptNumber = dto.ReceiptNumber.Trim();
 
+            var deliveryReference = dto.DeliveryReference?.Trim();
+            var asnNumber = dto.AsnNumber?.Trim();
+
+            if (!string.IsNullOrWhiteSpace(deliveryReference) &&
+                !string.IsNullOrWhiteSpace(asnNumber) &&
+                !string.Equals(
+                    deliveryReference,
+                    asnNumber,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new
+                {
+                    message = "DeliveryReference and AsnNumber cannot contain different values."
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(asnNumber) &&
+                !dto.PurchaseOrderId.HasValue)
+            {
+                return BadRequest(new
+                {
+                    message = "A purchase order is required when an ASN number is provided."
+                });
+            }
+
+            deliveryReference = !string.IsNullOrWhiteSpace(asnNumber)
+                ? asnNumber
+                : deliveryReference;
+
+
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable);
@@ -249,6 +280,24 @@ namespace WMS.API.Controllers
                     });
                 }
 
+                if (!string.IsNullOrWhiteSpace(asnNumber) &&
+                    dto.PurchaseOrderId.HasValue)
+                {
+                    var asnExists = await _context.GoodsReceipts
+                        .AnyAsync(r =>
+                            r.PurchaseOrderId == dto.PurchaseOrderId.Value &&
+                            r.DeliveryReference == asnNumber);
+
+                    if (asnExists)
+                    {
+                        return Conflict(new
+                        {
+                            message = "This ASN number has already been used for this purchase order."
+                        });
+                    }
+                }
+
+
                 var warehouse = await _context.Warehouses
                     .FirstOrDefaultAsync(w =>
                         w.WarehouseId == dto.WarehouseId &&
@@ -264,15 +313,25 @@ namespace WMS.API.Controllers
 
                 if (dto.PurchaseOrderId.HasValue)
                 {
-                    var purchaseOrderExists =
-                        await _context.PurchaseOrders.AnyAsync(p =>
+                    var purchaseOrder = await _context.PurchaseOrders
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(p =>
                             p.PurchaseOrderId == dto.PurchaseOrderId.Value);
 
-                    if (!purchaseOrderExists)
+                    if (purchaseOrder == null)
                     {
                         return BadRequest(new
                         {
                             message = "Purchase order does not exist."
+                        });
+                    }
+
+                    if (purchaseOrder.Status != "OPEN" &&
+                        purchaseOrder.Status != "PARTIALLY_RECEIVED")
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Goods receipts can only be created against OPEN or PARTIALLY_RECEIVED purchase orders. Current status: {purchaseOrder.Status}."
                         });
                     }
                 }
@@ -283,7 +342,7 @@ namespace WMS.API.Controllers
                     PurchaseOrderId = dto.PurchaseOrderId,
                     WarehouseId = dto.WarehouseId,
                     ReceiptDate = dto.ReceiptDate ?? DateTime.UtcNow,
-                    DeliveryReference = dto.DeliveryReference,
+                    DeliveryReference = deliveryReference, 
                     Status = "DRAFT",
                     ReceivedBy = currentUserId.Value,
                     GoodsReceiptLines = new List<GoodsReceiptLine>()
@@ -551,6 +610,36 @@ namespace WMS.API.Controllers
                 }
 
                 // -----------------------------------------
+                // 3.1 VALIDATE PURCHASE ORDER STATUS
+                // -----------------------------------------
+
+                if (receipt.PurchaseOrderId.HasValue)
+                {
+                    var purchaseOrder = await _context.PurchaseOrders
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(
+                            po => po.PurchaseOrderId == receipt.PurchaseOrderId.Value,
+                            cancellationToken);
+
+                    if (purchaseOrder == null)
+                    {
+                        return BadRequest(new
+                        {
+                            message = "The purchase order linked to this receipt no longer exists."
+                        });
+                    }
+
+                    if (purchaseOrder.Status != "OPEN" &&
+                        purchaseOrder.Status != "PARTIALLY_RECEIVED")
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Goods receipt cannot be posted because purchase order {purchaseOrder.PoNumber} is {purchaseOrder.Status}. Only OPEN or PARTIALLY_RECEIVED purchase orders can be received."
+                        });
+                    }
+                }
+
+                // -----------------------------------------
                 // 4. VALIDATE PO RECEIVED QUANTITIES
                 // -----------------------------------------
 
@@ -720,7 +809,8 @@ namespace WMS.API.Controllers
                 foreach (var line in receipt.GoodsReceiptLines)
                 {
                     var inspectionStatus =
-                        line.InspectionStatus.Trim()
+                        (line.InspectionStatus ?? "PENDING")
+                            .Trim()
                             .ToUpperInvariant();
 
                     // Only approved inventory becomes available.
@@ -796,15 +886,81 @@ namespace WMS.API.Controllers
 
                 receipt.Status = "POSTED";
 
-                await _context.SaveChangesAsync(
-                    cancellationToken);
+                // Save the receipt status first so the posted-quantity
+                // calculations below include this receipt.
+                await _context.SaveChangesAsync(cancellationToken);
 
                 // -----------------------------------------
-                // 9. COMMIT EVERYTHING
+                // 9. UPDATE LINKED PURCHASE ORDER STATUS
                 // -----------------------------------------
 
-                await transaction.CommitAsync(
-                    cancellationToken);
+                string? purchaseOrderStatus = null;
+
+                if (receipt.PurchaseOrderId.HasValue)
+                {
+                    var purchaseOrder = await _context.PurchaseOrders
+                        .Include(po => po.PurchaseOrderLines)
+                        .FirstOrDefaultAsync(
+                            po => po.PurchaseOrderId == receipt.PurchaseOrderId.Value,
+                            cancellationToken);
+
+                    if (purchaseOrder != null)
+                    {
+                        purchaseOrderStatus = purchaseOrder.Status;
+
+                        // Only update purchase orders that are already released
+                        // and eligible for receiving.
+                        if (purchaseOrder.Status == "OPEN" ||
+                            purchaseOrder.Status == "PARTIALLY_RECEIVED")
+                        {
+                            var hasReceivedQuantity = false;
+                            var allLinesFullyReceived =
+                                purchaseOrder.PurchaseOrderLines.Count > 0;
+
+                            foreach (var poLine in purchaseOrder.PurchaseOrderLines)
+                            {
+                                // Only quantities from POSTED receipts count.
+                                var receivedQuantity =
+                                    await _context.GoodsReceiptLines
+                                        .Where(line =>
+                                            line.PoLineId == poLine.PoLineId &&
+                                            line.Receipt.Status == "POSTED")
+                                        .SumAsync(
+                                            line => (decimal?)line.ReceivedQuantity,
+                                            cancellationToken) ?? 0m;
+
+                                if (receivedQuantity > 0)
+                                {
+                                    hasReceivedQuantity = true;
+                                }
+
+                                if (receivedQuantity < poLine.OrderedQuantity)
+                                {
+                                    allLinesFullyReceived = false;
+                                }
+                            }
+
+                            if (allLinesFullyReceived)
+                            {
+                                purchaseOrder.Status = "CLOSED";
+                            }
+                            else if (hasReceivedQuantity)
+                            {
+                                purchaseOrder.Status = "PARTIALLY_RECEIVED";
+                            }
+
+                            purchaseOrderStatus = purchaseOrder.Status;
+
+                            await _context.SaveChangesAsync(cancellationToken);
+                        }
+                    }
+                }
+
+                // -----------------------------------------
+                // 10. COMMIT EVERYTHING
+                // -----------------------------------------
+
+                await transaction.CommitAsync(cancellationToken);
 
                 return Ok(new
                 {
@@ -815,6 +971,10 @@ namespace WMS.API.Controllers
                     receiptNumber = receipt.ReceiptNumber,
 
                     receiptStatus = receipt.Status,
+
+                    purchaseOrderId = receipt.PurchaseOrderId,
+
+                    purchaseOrderStatus,
 
                     inventoryTransactionId =
                         inventoryTransaction.TransactionId,
@@ -829,34 +989,15 @@ namespace WMS.API.Controllers
                         movements.Count
                 });
             }
-            catch (InvalidOperationException ex)
-            {
-                await transaction.RollbackAsync(
-                    cancellationToken);
-
-                return BadRequest(new
-                {
-                    message = ex.Message
-                });
-            }
-            catch (DbUpdateException)
-            {
-                await transaction.RollbackAsync(
-                    cancellationToken);
-
-                return Conflict(new
-                {
-                    message = "The inventory posting could not be completed because of a database constraint or conflicting transaction."
-                });
-            }
-            catch (Exception)
+            catch (Exception ex)
             {
                 await transaction.RollbackAsync(
                     cancellationToken);
 
                 return StatusCode(500, new
                 {
-                    message = "An unexpected error occurred while posting the goods receipt."
+                    message = "An error occurred while posting the goods receipt.",
+                    error = ex.InnerException?.Message ?? ex.Message
                 });
             }
         }
