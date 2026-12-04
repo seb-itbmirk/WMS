@@ -117,7 +117,34 @@ const pageAccess = {
     'User List': {
         any: ['users.view'],
         roles: ['System Admin']
-    }
+    },
+    'Sales Orders': {
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Auditor'
+        ]
+    },
+    'Order Allocation': {
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Inventory Controller',
+            'Auditor'
+        ]
+    },
+    'Picking': {
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Warehouse Staff',
+            'Inventory Controller',
+            'Auditor'
+        ]
+    },
 }
 
 function normalizeRole(role) {

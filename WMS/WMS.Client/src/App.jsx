@@ -10,7 +10,10 @@ import Dashboard from './components/dashboard/Dashboard'
 import MainLayout from './components/layout/MainLayout'
 import navigation from './components/layout/navigation'
 import { canAccessPage } from './utils/accessControl'
+import SalesOrdersPage from './pages/SalesOrders/SalesOrders'
 
+import PickingPage from './pages/Picking/Picking'
+import OrderAllocationPage from './pages/OrderAllocation/OrderAllocation'
 import ManagementPage from './pages/Warehouses/ManagementPage'
 import ProductionOrdersPage from './pages/ProductionOrders/ProductionOrders'
 import StockTransfersPage from './pages/StockTransfers/StockTransfers'
@@ -58,7 +61,12 @@ const availablePages = [
     'Units of Measure',
     'Quality Parameters',
     'User Management',
-    'User List'
+    'User List',
+    'Customers',
+    'Sales Orders',
+    'Reports & Analytics',
+    'Order Allocation',
+    'Picking'
 ]
 
 function App({ currentUser, onLogout }) {
@@ -339,6 +347,10 @@ function App({ currentUser, onLogout }) {
                     <StockCountsPage />
                 )}
 
+                {visiblePage === 'Picking' && (
+                    <PickingPage />
+                )}
+
                 {visiblePage === 'Replenishment' && (
                     <ReplenishmentPage />
                 )}
@@ -383,8 +395,20 @@ function App({ currentUser, onLogout }) {
                     <UsersListPage />
                 )}
 
+                {visiblePage === 'Order Allocation' && (
+                    <OrderAllocationPage />
+                )}
+
                 {visiblePage === 'Production Reports' && (
                     <ProductionReportsPage />
+                )}
+
+                {visiblePage === 'Customers' && (
+                    <CustomersPage />
+                )}
+
+                {visiblePage === 'Sales Orders' && (
+                    <SalesOrdersPage />
                 )}
 
                 {!availablePages.includes(visiblePage) && (

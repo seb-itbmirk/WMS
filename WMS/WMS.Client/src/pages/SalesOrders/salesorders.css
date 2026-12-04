@@ -1,0 +1,377 @@
+
+/* =========================================
+   SALES ORDERS PAGE
+========================================= */
+
+.so-page {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    width: 100%;
+    min-width: 0;
+}
+
+/* HEADER */
+
+.so-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.so-page-header h1 {
+    margin: 0;
+    color: #244b3c;
+    font-size: 25px;
+    font-weight: 700;
+}
+
+.so-page-header p {
+    margin: 6px 0 0;
+    color: #87938c;
+    font-size: 13px;
+}
+
+/* BUTTONS */
+
+.so-primary-button,
+.so-secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 39px;
+    padding: 9px 17px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s ease, border-color .2s ease;
+}
+
+.so-primary-button {
+    border: 1px solid #365c43;
+    background: #365c43;
+    color: #fff;
+}
+
+.so-primary-button:hover {
+    border-color: #294a35;
+    background: #294a35;
+}
+
+.so-secondary-button {
+    border: 1px solid #d7e1da;
+    background: #fff;
+    color: #365c43;
+}
+
+.so-secondary-button:hover {
+    background: #f2f6f3;
+}
+
+.so-primary-button:disabled,
+.so-secondary-button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+/* ALERTS */
+
+.so-alert {
+    padding: 12px 15px;
+    border-radius: 7px;
+    font-size: 13px;
+}
+
+.so-alert-error,
+.po-alert-error {
+    border: 1px solid #f2caca;
+    background: #fff5f5;
+    color: #a83232;
+}
+
+.so-alert-success {
+    border: 1px solid #cce6d4;
+    background: #f1faf4;
+    color: #287044;
+}
+
+/* SUMMARY */
+
+.so-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.so-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 19px 20px;
+    border: 1px solid #e8eee9;
+    border-radius: 9px;
+    background: #fff;
+}
+
+.so-summary-card span {
+    color: #87938c;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.so-summary-card strong {
+    color: #244b3c;
+    font-size: 25px;
+    font-weight: 700;
+}
+
+/* TOOLBAR */
+
+.so-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px;
+    border: 1px solid #e8eee9;
+    border-radius: 9px;
+    background: #fff;
+}
+
+.so-toolbar input,
+.so-toolbar select {
+    min-height: 39px;
+    padding: 9px 12px;
+    border: 1px solid #dce4de;
+    border-radius: 6px;
+    outline: none;
+    background: #fff;
+    color: #33443a;
+    font-size: 13px;
+}
+
+.so-toolbar input {
+    flex: 1;
+    min-width: 180px;
+}
+
+.so-toolbar input:focus,
+.so-toolbar select:focus {
+    border-color: #365c43;
+    box-shadow: 0 0 0 3px rgba(54, 92, 67, .1);
+}
+
+/* TABLE */
+
+.so-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e8eee9;
+    border-radius: 9px;
+    background: #fff;
+}
+
+.so-table {
+    width: 100%;
+    border-collapse: collapse;
+    white-space: nowrap;
+}
+
+.so-table thead {
+    background: #f5f8f5;
+}
+
+.so-table th {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e8eee9;
+    color: #66766b;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: .35px;
+}
+
+.so-table td {
+    padding: 15px 16px;
+    border-bottom: 1px solid #edf1ed;
+    color: #435249;
+    font-size: 13px;
+}
+
+.so-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.so-table tbody tr:hover {
+    background: #fafcfb;
+}
+
+.so-order-number {
+    color: #365c43 !important;
+    font-weight: 700;
+}
+
+.so-table-message {
+    padding: 35px !important;
+    color: #87938c !important;
+    text-align: center;
+}
+
+/* STATUS */
+
+.so-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.so-status-draft {
+    background: #f1f2f3;
+    color: #68737b;
+}
+
+.so-status-allocated {
+    background: #e8f1ff;
+    color: #3566a5;
+}
+
+.so-status-picked {
+    background: #f0eaff;
+    color: #7651a8;
+}
+
+.so-status-packed {
+    background: #fff3df;
+    color: #a46a1c;
+}
+
+.so-status-dispatched {
+    background: #e5f4f3;
+    color: #287c75;
+}
+
+.so-status-delivered {
+    background: #e6f5e9;
+    color: #287044;
+}
+
+.so-status-cancelled {
+    background: #fdeaea;
+    color: #a83232;
+}
+
+.so-status-default {
+    background: #f1f2f3;
+    color: #68737b;
+}
+
+/* ACTIONS */
+
+.so-view-button {
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #365c43;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.so-view-button:hover {
+    background: #edf4ef;
+}
+
+/* DETAILS */
+
+.so-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.so-detail-grid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #e8eee9;
+    border-radius: 7px;
+    background: #fbfcfb;
+}
+
+.so-detail-grid span {
+    color: #87938c;
+    font-size: 11px;
+}
+
+.so-detail-grid strong {
+    overflow-wrap: anywhere;
+    color: #33443a;
+    font-size: 13px;
+}
+
+/* PURCHASE ORDER MODAL SHARED CLASSES
+   These modal classes are intentionally NOT
+   restyled here. They use the exact definitions
+   already present in src/App.css.
+*/
+
+/* RESPONSIVE */
+
+@media (max-width: 900px) {
+    .so-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .so-page-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .so-page-header .so-primary-button {
+        width: 100%;
+    }
+
+    .so-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .so-summary-card {
+        padding: 14px;
+    }
+
+    .so-summary-card strong {
+        font-size: 21px;
+    }
+
+    .so-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .so-toolbar input {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .so-toolbar select,
+    .so-toolbar button {
+        width: 100%;
+    }
+
+    .so-detail-grid {
+        grid-template-columns: 1fr;
+    }
+}
