@@ -145,6 +145,18 @@ const pageAccess = {
             'Auditor'
         ]
     },
+
+    'Packing': {
+        any: ['packing.view', 'packing.manage'],
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Warehouse Staff',
+            'Auditor'
+        ]
+    },
+
 }
 
 function normalizeRole(role) {

@@ -46,8 +46,9 @@ const navigation = [
         heading: 'OUTBOUND',
         links: [
             { name: 'Sales Orders', icon: '🛒' },
-            { name: 'Order Allocation', icon: '📦' },
-            { name: 'Picking', icon: '🗂' }
+            { name: 'Order Allocation', icon: '▦' },
+            { name: 'Picking', icon: '⇧' },
+            { name: 'Packing', icon: '📦' },
         ]
     },
     {
