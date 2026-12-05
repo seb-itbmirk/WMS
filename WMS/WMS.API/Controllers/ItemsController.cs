@@ -1,4 +1,4 @@
-﻿
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -7,6 +7,7 @@ using WMS.API.Models;
 
 namespace WMS.API.Controllers;
 
+[Authorize]
 [Route("api/items")]
 [ApiController]
 public class ItemsController : ControllerBase

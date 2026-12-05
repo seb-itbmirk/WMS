@@ -10,22 +10,32 @@ using WMS.API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add controllers
+// =========================================
+// CONTROLLERS
+// =========================================
+
 builder.Services.AddControllers();
 
-// Register application services
+// =========================================
+// APPLICATION SERVICES
+// =========================================
+
 builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<AuthService>();
-
-// Inventory services
 builder.Services.AddScoped<InventoryPostingService>();
 
-// PostgreSQL database
+// =========================================
+// POSTGRESQL DATABASE
+// =========================================
+
 builder.Services.AddDbContext<WmsDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// JWT configuration
+// =========================================
+// JWT CONFIGURATION
+// =========================================
+
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT Key is missing.");
 
@@ -35,8 +45,19 @@ var jwtIssuer = builder.Configuration["Jwt:Issuer"]
 var jwtAudience = builder.Configuration["Jwt:Audience"]
     ?? throw new InvalidOperationException("JWT Audience is missing.");
 
-var signingKey = new SymmetricSecurityKey(
-    Convert.FromBase64String(jwtKey));
+var keyBytes = Convert.FromBase64String(jwtKey);
+
+if (keyBytes.Length < 32)
+{
+    throw new InvalidOperationException(
+        "JWT Key must contain at least 32 bytes.");
+}
+
+var signingKey = new SymmetricSecurityKey(keyBytes);
+
+// =========================================
+// CUSTOM PERMISSION AUTHORIZATION
+// =========================================
 
 builder.Services.AddSingleton<
     IAuthorizationPolicyProvider,
@@ -45,6 +66,10 @@ builder.Services.AddSingleton<
 builder.Services.AddScoped<
     IAuthorizationHandler,
     PermissionAuthorizationHandler>();
+
+// =========================================
+// AUTHENTICATION
+// =========================================
 
 builder.Services
     .AddAuthentication(options =>
@@ -73,14 +98,31 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+// =========================================
+// AUTHORIZATION
+// =========================================
 
-// OpenAPI
+builder.Services.AddAuthorization(options =>
+{
+    // All endpoints require an authenticated user
+    // unless explicitly marked with [AllowAnonymous].
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
+// =========================================
+// OPENAPI
+// =========================================
+
 builder.Services.AddOpenApi();
+
+// =========================================
+// APPLICATION PIPELINE
+// =========================================
 
 var app = builder.Build();
 
-// HTTP request pipeline
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -88,7 +130,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// Authentication must come before authorization
+// Authentication must execute before authorization.
 app.UseAuthentication();
 app.UseAuthorization();
 

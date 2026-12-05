@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.Customers;
@@ -6,6 +8,7 @@ using WMS.API.Models;
 
 namespace WMS.API.Controllers;
 
+[Authorize]
 [Route("api/customers")]
 [ApiController]
 public class CustomersController : ControllerBase
@@ -17,7 +20,6 @@ public class CustomersController : ControllerBase
         _context = context;
     }
 
-    // GET: api/customers
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -41,7 +43,6 @@ public class CustomersController : ControllerBase
         return Ok(customers);
     }
 
-    // GET: api/customers/active
     [HttpGet("active")]
     public async Task<IActionResult> GetActive()
     {
@@ -65,7 +66,6 @@ public class CustomersController : ControllerBase
         return Ok(customers);
     }
 
-    // GET: api/customers/1
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetById(long id)
     {
@@ -84,7 +84,6 @@ public class CustomersController : ControllerBase
         return Ok(customer);
     }
 
-    // POST: api/customers
     [HttpPost]
     public async Task<IActionResult> Create(CreateCustomerDto dto)
     {
@@ -120,11 +119,9 @@ public class CustomersController : ControllerBase
         return CreatedAtAction(
             nameof(GetById),
             new { id = customer.CustomerId },
-            customer
-        );
+            customer);
     }
 
-    // PUT: api/customers/1
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Update(
         long id,
@@ -156,7 +153,6 @@ public class CustomersController : ControllerBase
         });
     }
 
-    // PATCH: api/customers/1/deactivate
     [HttpPatch("{id:long}/deactivate")]
     public async Task<IActionResult> Deactivate(long id)
     {
@@ -189,7 +185,6 @@ public class CustomersController : ControllerBase
         });
     }
 
-    // PATCH: api/customers/1/activate
     [HttpPatch("{id:long}/activate")]
     public async Task<IActionResult> Activate(long id)
     {
