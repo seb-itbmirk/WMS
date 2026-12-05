@@ -49,6 +49,8 @@ const navigation = [
             { name: 'Order Allocation', icon: '▦' },
             { name: 'Picking', icon: '⇧' },
             { name: 'Packing', icon: '📦' },
+            { name: 'Dispatch', icon: '🚚' },
+            { name: 'Delivery Tracking', icon: '📍' }
         ]
     },
     {

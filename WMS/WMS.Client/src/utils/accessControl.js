@@ -156,6 +156,38 @@ const pageAccess = {
             'Auditor'
         ]
     },
+    'Dispatches': {
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Warehouse Staff',
+            'Inventory Controller',
+            'Auditor'
+        ]
+    },
+
+    'Dispatch Management': {
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Warehouse Staff',
+            'Inventory Controller',
+            'Auditor'
+        ]
+    },
+    'Delivery Tracking': {
+        roles: [
+            'System Admin',
+            'Warehouse Manager',
+            'Warehouse Supervisor',
+            'Warehouse Staff',
+            'Inventory Controller',
+            'Auditor'
+        ]
+    },
+    
 
 }
 

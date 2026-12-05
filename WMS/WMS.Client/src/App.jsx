@@ -12,6 +12,8 @@ import navigation from './components/layout/navigation'
 import { canAccessPage } from './utils/accessControl'
 import SalesOrdersPage from './pages/SalesOrders/SalesOrders'
 
+import DeliveryTrackingPage from './pages/DeliveryTracking/DeliveryTracking'
+import DispatchesPage from './pages/Dispatches/Dispatches'
 import PackingPage from './pages/Packing/Packing'
 import PickingPage from './pages/Picking/Picking'
 import OrderAllocationPage from './pages/OrderAllocation/OrderAllocation'
@@ -68,7 +70,9 @@ const availablePages = [
     'Reports & Analytics',
     'Order Allocation',
     'Picking',
-    'Packing'
+    'Packing',
+    'Dispatches',
+    'Delivery Tracking'
 ]
 
 function App({ currentUser, onLogout }) {
@@ -357,6 +361,10 @@ function App({ currentUser, onLogout }) {
                     <PackingPage />
                 )}
 
+                {visiblePage === 'Dispatches' && (
+                    <DispatchesPage />
+                )}
+
                 {visiblePage === 'Replenishment' && (
                     <ReplenishmentPage />
                 )}
@@ -375,6 +383,10 @@ function App({ currentUser, onLogout }) {
 
                 {visiblePage === 'Customers' && (
                     <CustomersPage />
+                )}
+
+                {visiblePage === 'Delivery Tracking' && (
+                    <DeliveryTrackingPage />
                 )}
 
                 {visiblePage === 'Supplier Management' && (
