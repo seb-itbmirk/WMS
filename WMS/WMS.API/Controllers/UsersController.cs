@@ -78,6 +78,39 @@ public class UsersController : ControllerBase
                 StringComparison.OrdinalIgnoreCase));
     }
 
+    // Used by endpoints whose permission is granted to non-admin roles.
+    private async Task<AppUser?> GetCurrentActiveUser()
+    {
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!long.TryParse(userIdClaim, out var userId))
+            return null;
+
+        return await _context.AppUsers
+            .AsNoTracking()
+            .Include(u => u.Roles)
+            .Include(u => u.Warehouses)
+            .FirstOrDefaultAsync(u =>
+                u.UserId == userId && u.IsActive);
+    }
+
+    // Warehouse visibility is applied to non-Super-Admin users.
+    private static bool SharesWarehouse(
+        AppUser currentUser,
+        AppUser targetUser)
+    {
+        if (IsSuperAdmin(currentUser))
+            return true;
+
+        var warehouseIds = currentUser.Warehouses
+            .Select(w => w.WarehouseId)
+            .ToHashSet();
+
+        return targetUser.Warehouses.Any(w =>
+            warehouseIds.Contains(w.WarehouseId));
+    }
+
     // GET: api/users/assignable-roles
     // Returns only roles the current administrator may assign.
     [HttpGet("assignable-roles")]
@@ -104,20 +137,16 @@ public class UsersController : ControllerBase
             {
                 var name = role.RoleName.Trim();
 
-                // Integration accounts must use a separate
-                // machine-to-machine provisioning process.
                 if (name.Equals(
                     "Integration Service",
                     StringComparison.OrdinalIgnoreCase))
                     return false;
 
-                // Only Super Admin can assign Super Admin.
                 if (name.Equals(
                     "Super Admin",
                     StringComparison.OrdinalIgnoreCase))
                     return isSuperAdmin;
 
-                // Only Super Admin can assign System Admin.
                 if (name.Equals(
                     "System Admin",
                     StringComparison.OrdinalIgnoreCase))
@@ -136,40 +165,37 @@ public class UsersController : ControllerBase
         return Ok(assignableRoles);
     }
 
-
     // GET: api/users
-    // Returns users visible to the current administrator.
+    // Permission: users.view
     [HttpGet]
     [Authorize(Policy = "Permission:users.view")]
     public async Task<IActionResult> GetUsers()
     {
-        var (administrator, error) =
-            await GetCurrentAdministrator();
+        var currentUser = await GetCurrentActiveUser();
 
-        if (administrator == null)
+        if (currentUser == null)
         {
-            return Forbid();
+            return Unauthorized(new
+            {
+                message = "User account not found or inactive."
+            });
         }
-
-        var isSuperAdmin = IsSuperAdmin(administrator);
 
         var usersQuery = _context.AppUsers
             .AsNoTracking()
             .AsQueryable();
 
-        // System Admin can only view users assigned to
-        // warehouses that the administrator can access.
-        if (!isSuperAdmin)
+        // Super Admin can view all users. Other permitted roles
+        // are limited to users sharing at least one warehouse.
+        if (!IsSuperAdmin(currentUser))
         {
-            var administratorWarehouseIds =
-                administrator.Warehouses
-                    .Select(w => w.WarehouseId)
-                    .ToList();
+            var warehouseIds = currentUser.Warehouses
+                .Select(w => w.WarehouseId)
+                .ToList();
 
             usersQuery = usersQuery.Where(u =>
                 u.Warehouses.Any(w =>
-                    administratorWarehouseIds.Contains(
-                        w.WarehouseId)));
+                    warehouseIds.Contains(w.WarehouseId)));
         }
 
         var users = await usersQuery
@@ -205,7 +231,6 @@ public class UsersController : ControllerBase
 
         return Ok(users);
     }
-
 
     // PATCH: api/users/{id}/status
     // Activate or deactivate a user account.
@@ -258,9 +283,8 @@ public class UsersController : ControllerBase
         });
     }
 
-
     // POST: api/users
-    // Only authorized higher-level administrators can create accounts.
+    // Permission: users.invite
     [HttpPost]
     [Authorize(Policy = "Permission:users.invite")]
     public async Task<IActionResult> CreateUser(
@@ -348,8 +372,6 @@ public class UsersController : ControllerBase
             });
         }
 
-        // Never create machine-to-machine accounts through
-        // the normal interactive user-management screen.
         if (roles.Any(r => r.RoleName.Equals(
             "Integration Service",
             StringComparison.OrdinalIgnoreCase)))
@@ -360,7 +382,6 @@ public class UsersController : ControllerBase
             });
         }
 
-        // System Admin cannot grant either administrator role.
         if (!isSuperAdmin &&
             roles.Any(r =>
                 r.RoleName.Equals(
@@ -373,8 +394,6 @@ public class UsersController : ControllerBase
             return Forbid();
         }
 
-        // Do not combine global administrator roles with
-        // other roles on the same account.
         var hasGlobalAdminRole = roles.Any(r =>
             r.RoleName.Equals(
                 "Super Admin",
@@ -408,7 +427,6 @@ public class UsersController : ControllerBase
             });
         }
 
-        // Validate active warehouses.
         var warehouses = await _context.Warehouses
             .Where(w =>
                 warehouseIds.Contains(w.WarehouseId) &&
@@ -423,10 +441,7 @@ public class UsersController : ControllerBase
             });
         }
 
-        // Temporary System Admin scope restriction:
-        // The current database does not yet have organization
-        // membership tables, so assigned warehouses are used
-        // as the available scope boundary.
+        // System Admin scope restriction.
         if (!isSuperAdmin)
         {
             var administratorWarehouseIds =
@@ -486,47 +501,59 @@ public class UsersController : ControllerBase
     }
 
     // GET: api/users/{id}
+    // Permission: users.view
     [HttpGet("{id:long}")]
     [Authorize(Policy = "Permission:users.view")]
     public async Task<IActionResult> GetUser(long id)
     {
-        var user = await _context.AppUsers
+        var currentUser = await GetCurrentActiveUser();
+
+        if (currentUser == null)
+        {
+            return Unauthorized(new
+            {
+                message = "User account not found or inactive."
+            });
+        }
+
+        var targetUser = await _context.AppUsers
             .AsNoTracking()
             .Include(u => u.Roles)
             .Include(u => u.Warehouses)
-            .Where(u => u.UserId == id)
-            .Select(u => new
-            {
-                u.UserId,
-                u.EmployeeCode,
-                u.FullName,
-                u.Username,
-                u.Email,
-                u.IsActive,
-                u.CreatedAt,
+            .FirstOrDefaultAsync(u => u.UserId == id);
 
-                Roles = u.Roles.Select(r => new
-                {
-                    r.RoleId,
-                    r.RoleName
-                }),
-
-                Warehouses = u.Warehouses.Select(w => new
-                {
-                    w.WarehouseId,
-                    w.WarehouseCode,
-                    w.WarehouseName
-                })
-            })
-            .FirstOrDefaultAsync();
-
-        if (user == null)
+        if (targetUser == null ||
+            !SharesWarehouse(currentUser, targetUser))
         {
             return NotFound(new
             {
                 message = "User not found."
             });
         }
+
+        var user = new
+        {
+            targetUser.UserId,
+            targetUser.EmployeeCode,
+            targetUser.FullName,
+            targetUser.Username,
+            targetUser.Email,
+            targetUser.IsActive,
+            targetUser.CreatedAt,
+
+            Roles = targetUser.Roles.Select(r => new
+            {
+                r.RoleId,
+                r.RoleName
+            }),
+
+            Warehouses = targetUser.Warehouses.Select(w => new
+            {
+                w.WarehouseId,
+                w.WarehouseCode,
+                w.WarehouseName
+            })
+        };
 
         return Ok(user);
     }

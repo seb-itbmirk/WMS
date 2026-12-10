@@ -1,11 +1,13 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
-using WMS.API.Models;
 using WMS.API.DTOs;
+using WMS.API.Models;
 
 namespace WMS.API.Controllers;
 
+[Authorize]
 [Route("api/item-categories")]
 [ApiController]
 public class ItemCategoriesController : ControllerBase

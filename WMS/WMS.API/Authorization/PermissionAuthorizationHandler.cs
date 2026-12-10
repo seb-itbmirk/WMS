@@ -24,9 +24,11 @@ public class PermissionAuthorizationHandler
         AuthorizationHandlerContext context,
         PermissionRequirement requirement)
     {
+        // Authentication is required before checking permissions.
         if (context.User.Identity?.IsAuthenticated != true)
             return;
 
+        // Extract authenticated user ID.
         var userIdClaim = context.User.FindFirstValue(
             ClaimTypes.NameIdentifier);
 
@@ -35,20 +37,26 @@ public class PermissionAuthorizationHandler
 
         try
         {
+            // Verify that the user:
+            // 1. Exists and is active.
+            // 2. Has a role assigned.
+            // 3. Has the requested permission through that role.
+
             var hasPermission = await _context.Database
                 .SqlQuery<bool>($"""
                     SELECT EXISTS (
                         SELECT 1
-                        FROM user_roles ur
+                        FROM app_users au
+                        INNER JOIN user_roles ur
+                            ON ur.user_id = au.user_id
                         INNER JOIN role_permissions rp
                             ON rp.role_id = ur.role_id
                         INNER JOIN permissions p
                             ON p.permission_id = rp.permission_id
-                        INNER JOIN app_users au
-                            ON au.user_id = ur.user_id
-                        WHERE ur.user_id = {userId}
-                            AND p.permission_code = {requirement.PermissionCode}
+                        WHERE au.user_id = {userId}
                             AND au.is_active = TRUE
+                            AND p.permission_code =
+                                {requirement.PermissionCode}
                     ) AS "Value"
                     """)
                 .SingleAsync();
@@ -58,14 +66,19 @@ public class PermissionAuthorizationHandler
                 context.Succeed(requirement);
             }
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
+            // Fail closed if permission verification fails.
+            // Never grant access because of a database error.
             _logger.LogError(
                 ex,
-                "Permission authorization check failed.");
-
-            // Fail closed: do not grant access if the
-            // permission check cannot be completed.
+                "Permission verification failed for user {UserId} and permission {PermissionCode}.",
+                userId,
+                requirement.PermissionCode);
         }
     }
 }
