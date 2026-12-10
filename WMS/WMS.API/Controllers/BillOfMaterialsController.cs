@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -19,6 +20,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/bill-of-materials
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -47,6 +49,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/bill-of-materials/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -91,6 +94,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/bill-of-materials
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateBomDto dto)
         {
@@ -178,6 +182,7 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/bill-of-materials/1
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPut("{id:long}")]
         public async Task<IActionResult> Update(
             long id,
@@ -272,6 +277,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/bill-of-materials/1/lines
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost("{id:long}/lines")]
         public async Task<IActionResult> AddLine(
             long id,
@@ -363,6 +369,7 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/bill-of-materials/1/lines/1
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPut("{id:long}/lines/{lineId:long}")]
         public async Task<IActionResult> UpdateLine(
             long id,
@@ -457,6 +464,7 @@ namespace WMS.API.Controllers
         }
 
         // DELETE: api/bill-of-materials/1/lines/1
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpDelete("{id:long}/lines/{lineId:long}")]
         public async Task<IActionResult> DeleteLine(long id, long lineId)
         {
@@ -489,6 +497,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/bill-of-materials/1/activate
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost("{id:long}/activate")]
         public async Task<IActionResult> Activate(long id)
         {

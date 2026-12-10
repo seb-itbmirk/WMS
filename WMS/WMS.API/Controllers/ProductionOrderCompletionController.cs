@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -18,6 +19,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-orders/1/complete
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost("{productionOrderId:long}/complete")]
         public async Task<IActionResult> Complete(long productionOrderId)
         {

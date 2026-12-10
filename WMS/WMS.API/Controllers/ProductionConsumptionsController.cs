@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -20,6 +21,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-consumptions
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -48,6 +50,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-consumptions/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -84,6 +87,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-consumptions/production-order/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("production-order/{productionOrderId:long}")]
         public async Task<IActionResult> GetByProductionOrder(long productionOrderId)
         {
@@ -123,6 +127,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-consumptions
+        [Authorize(Policy = "Permission:production.issue_materials")]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionConsumptionDto dto)

@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -18,6 +19,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-orders/1/release
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost("{id:long}/release")]
         public async Task<IActionResult> Release(long id)
         {

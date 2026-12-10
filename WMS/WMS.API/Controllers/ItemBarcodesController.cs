@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -19,6 +20,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/item-barcodes
+        [Authorize(Policy = "Permission:items.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -42,6 +44,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/item-barcodes/1
+        [Authorize(Policy = "Permission:items.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -68,6 +71,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/item-barcodes/scan/4800000000012
+        [Authorize(Policy = "Permission:items.view")]
         [HttpGet("scan/{barcode}")]
         public async Task<IActionResult> ScanBarcode(string barcode)
         {
@@ -92,6 +96,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/item-barcodes
+        [Authorize(Policy = "Permission:items.manage")]
         [HttpPost]
         public async Task<IActionResult> Create(CreateItemBarcodeDto dto)
         {
@@ -144,6 +149,7 @@ namespace WMS.API.Controllers
         }
 
         // PATCH: api/item-barcodes/1/deactivate
+        [Authorize(Policy = "Permission:items.manage")]
         [HttpPatch("{id:long}/deactivate")]
         public async Task<IActionResult> Deactivate(long id)
         {

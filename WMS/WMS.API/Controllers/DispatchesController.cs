@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -26,6 +27,7 @@ public class DispatchesController : ControllerBase
     // GET: api/dispatches
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.view")]
     [HttpGet]
     public async Task<IActionResult> GetDispatches(
         [FromQuery] string? status = null)
@@ -49,6 +51,7 @@ public class DispatchesController : ControllerBase
     // GET: api/dispatches/{id}
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.view")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetDispatch(long id)
     {
@@ -65,6 +68,7 @@ public class DispatchesController : ControllerBase
     // POST: api/dispatches/packing-tasks/{packingTaskId}
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.ship")]
     [HttpPost("packing-tasks/{packingTaskId:long}")]
     public async Task<IActionResult> CreateDispatch(
         long packingTaskId,
@@ -184,6 +188,7 @@ public class DispatchesController : ControllerBase
     // PUT: api/dispatches/{id}/status
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.ship")]
     [HttpPut("{id:long}/status")]
     public async Task<IActionResult> UpdateDispatchStatus(
         long id,

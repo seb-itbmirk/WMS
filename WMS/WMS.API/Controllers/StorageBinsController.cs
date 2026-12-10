@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -32,6 +33,7 @@ public class StorageBinsController : ControllerBase
     // GET: api/storage-bins
     // Used by Production Reporting and other modules
     // =========================================================
+    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet("/api/storage-bins")]
     public async Task<IActionResult> GetAllStorageBins()
     {
@@ -59,6 +61,7 @@ public class StorageBinsController : ControllerBase
     // GET BINS BY WAREHOUSE AND ZONE
     // GET: api/warehouses/1/zones/2/bins
     // =========================================================
+    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet]
     public async Task<IActionResult> GetBins(
         long warehouseId,
@@ -95,6 +98,7 @@ public class StorageBinsController : ControllerBase
     // GET BIN BY ID
     // GET: api/warehouses/1/zones/2/bins/1
     // =========================================================
+    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetBin(
         long warehouseId,
@@ -140,6 +144,7 @@ public class StorageBinsController : ControllerBase
     // CREATE STORAGE BIN
     // POST: api/warehouses/1/zones/2/bins
     // =========================================================
+    [Authorize(Policy = "Permission:locations.manage")]
     [HttpPost]
     public async Task<IActionResult> CreateBin(
         long warehouseId,
@@ -258,6 +263,7 @@ public class StorageBinsController : ControllerBase
     // UPDATE STORAGE BIN
     // PUT: api/warehouses/1/zones/2/bins/1
     // =========================================================
+    [Authorize(Policy = "Permission:locations.manage")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> UpdateBin(
         long warehouseId,

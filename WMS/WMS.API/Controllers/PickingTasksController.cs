@@ -1,6 +1,7 @@
 ﻿
 using System.Data;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -27,6 +28,7 @@ public class PickingTasksController : ControllerBase
     }
 
     // GET: api/picking-tasks
+    [Authorize(Policy = "Permission:outbound.view")]
     [HttpGet]
     public async Task<IActionResult> GetPickingTasks(
         [FromQuery] string? status = null,
@@ -77,6 +79,7 @@ public class PickingTasksController : ControllerBase
     }
 
     // GET: api/picking-tasks/1
+    [Authorize(Policy = "Permission:outbound.view")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetPickingTask(long id)
     {
@@ -108,6 +111,7 @@ public class PickingTasksController : ControllerBase
 
     // POST: api/picking-tasks/sales-orders/1
     // Generate a picking task from active sales order reservations.
+    [Authorize(Policy = "Permission:outbound.pick")]
     [HttpPost("sales-orders/{salesOrderId:long}")]
     public async Task<IActionResult> CreatePickingTask(
         long salesOrderId,
@@ -351,6 +355,7 @@ public class PickingTasksController : ControllerBase
     }
 
     // PUT: api/picking-tasks/1/start
+    [Authorize(Policy = "Permission:outbound.pick")]
     [HttpPut("{id:long}/start")]
     public async Task<IActionResult> StartPickingTask(long id)
     {
@@ -443,6 +448,7 @@ public class PickingTasksController : ControllerBase
     }
 
     // PUT: api/picking-tasks/1/lines/10/confirm
+    [Authorize(Policy = "Permission:outbound.pick")]
     [HttpPut("{id:long}/lines/{lineId:long}/confirm")]
     public async Task<IActionResult> ConfirmPicking(
         long id,

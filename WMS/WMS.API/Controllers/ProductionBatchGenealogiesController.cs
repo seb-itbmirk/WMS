@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -20,6 +21,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-batch-genealogies
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -53,6 +55,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-batch-genealogies/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -94,6 +97,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-batch-genealogies/production-order/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("production-order/{productionOrderId:long}")]
         public async Task<IActionResult> GetByProductionOrder(
             long productionOrderId)
@@ -139,6 +143,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-batch-genealogies/output-lot/5
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("output-lot/{outputLotId:long}")]
         public async Task<IActionResult> GetByOutputLot(long outputLotId)
         {
@@ -184,6 +189,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-batch-genealogies
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionBatchGenealogyDto dto)

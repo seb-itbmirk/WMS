@@ -1,5 +1,6 @@
 ﻿
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -27,6 +28,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-reports
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -68,6 +70,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-reports/5
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -118,6 +121,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-reports/order/5
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("order/{productionOrderId:long}")]
         public async Task<IActionResult> GetByProductionOrder(
             long productionOrderId)
@@ -161,6 +165,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-reports
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionReportDto dto)
@@ -340,6 +345,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-reports/5/post
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost("{id:long}/post")]
         public async Task<IActionResult> Post(
             long id,

@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -32,6 +33,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-material-issues
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -56,6 +58,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-material-issues/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -105,6 +108,7 @@ namespace WMS.API.Controllers
 
         // POST: api/production-material-issues
         // Creates a DRAFT issue from active reservations.
+        [Authorize(Policy = "Permission:production.issue_materials")]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionMaterialIssueDto dto)
@@ -335,6 +339,7 @@ namespace WMS.API.Controllers
 
         // POST: api/production-material-issues/1/post
         // Posts the issue and deducts reserved inventory.
+        [Authorize(Policy = "Permission:production.issue_materials")]
         [HttpPost("{id:long}/post")]
         public async Task<IActionResult> Post(long id)
         {

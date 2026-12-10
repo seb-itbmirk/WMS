@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -7,7 +8,6 @@ using WMS.API.Models;
 
 namespace WMS.API.Controllers;
 
-[Authorize]
 [Route("api/item-categories")]
 [ApiController]
 public class ItemCategoriesController : ControllerBase
@@ -20,6 +20,7 @@ public class ItemCategoriesController : ControllerBase
     }
 
     // GET: api/item-categories
+    [Authorize(Policy = "Permission:items.view")]
     [HttpGet]
     public async Task<IActionResult> GetCategories()
     {
@@ -31,6 +32,7 @@ public class ItemCategoriesController : ControllerBase
     }
 
     // GET: api/item-categories/1
+    [Authorize(Policy = "Permission:items.view")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetCategory(long id)
     {
@@ -49,6 +51,7 @@ public class ItemCategoriesController : ControllerBase
     }
 
     // POST: api/item-categories
+    [Authorize(Policy = "Permission:items.manage")]
     [HttpPost]
     public async Task<IActionResult> CreateCategory(
         CreateItemCategoryDto dto)
@@ -86,6 +89,7 @@ public class ItemCategoriesController : ControllerBase
     }
 
     // PUT: api/item-categories/1
+    [Authorize(Policy = "Permission:items.manage")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> UpdateCategory(
         long id,
@@ -111,6 +115,7 @@ public class ItemCategoriesController : ControllerBase
     }
 
     // PATCH: api/item-categories/1/deactivate
+    [Authorize(Policy = "Permission:items.manage")]
     [HttpPatch("{id:long}/deactivate")]
     public async Task<IActionResult> DeactivateCategory(long id)
     {

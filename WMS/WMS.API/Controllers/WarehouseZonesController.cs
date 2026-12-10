@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -19,6 +20,7 @@ public class WarehouseZonesController : ControllerBase
     }
 
     // GET: api/warehouses/1/zones
+    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet]
     public async Task<IActionResult> GetZones(long warehouseId)
     {
@@ -41,6 +43,7 @@ public class WarehouseZonesController : ControllerBase
     }
 
     // GET: api/warehouses/1/zones/1
+    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetZone(long warehouseId, long id)
     {
@@ -59,6 +62,7 @@ public class WarehouseZonesController : ControllerBase
     }
 
     // POST: api/warehouses/1/zones
+    [Authorize(Policy = "Permission:locations.manage")]
     [HttpPost]
     public async Task<IActionResult> CreateZone(
         long warehouseId,
@@ -138,6 +142,7 @@ public class WarehouseZonesController : ControllerBase
     }
 
     // PUT: api/warehouses/1/zones/1
+    [Authorize(Policy = "Permission:locations.manage")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> UpdateZone(
         long warehouseId,

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -7,7 +8,6 @@ using WMS.API.Models;
 
 namespace WMS.API.Controllers;
 
-[Authorize]
 [Route("api/items")]
 [ApiController]
 public class ItemsController : ControllerBase
@@ -20,6 +20,7 @@ public class ItemsController : ControllerBase
     }
 
     // GET: api/items
+    [Authorize(Policy = "Permission:items.view")]
     [HttpGet]
     public async Task<IActionResult> GetItems()
     {
@@ -52,6 +53,7 @@ public class ItemsController : ControllerBase
     }
 
     // GET: api/items/1
+    [Authorize(Policy = "Permission:items.view")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetItem(long id)
     {
@@ -89,6 +91,7 @@ public class ItemsController : ControllerBase
     }
 
     // POST: api/items
+    [Authorize(Policy = "Permission:items.manage")]
     [HttpPost]
     public async Task<IActionResult> CreateItem(CreateItemDto dto)
     {
@@ -162,6 +165,7 @@ public class ItemsController : ControllerBase
     }
 
     // PUT: api/items/1
+    [Authorize(Policy = "Permission:items.manage")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> UpdateItem(long id, UpdateItemDto dto)
     {
@@ -221,6 +225,7 @@ public class ItemsController : ControllerBase
     }
 
     // PATCH: api/items/1/deactivate
+    [Authorize(Policy = "Permission:items.manage")]
     [HttpPatch("{id:long}/deactivate")]
     public async Task<IActionResult> DeactivateItem(long id)
     {

@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -26,6 +27,7 @@ public class DeliveryTrackingController : ControllerBase
     // GET: api/delivery-tracking/dispatch/{dispatchId}
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.view")]
     [HttpGet("dispatch/{dispatchId:long}")]
     public async Task<IActionResult> GetTrackingHistory(long dispatchId)
     {
@@ -56,6 +58,7 @@ public class DeliveryTrackingController : ControllerBase
     // GET: api/delivery-tracking/event/{id}
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.view")]
     [HttpGet("event/{id:long}")]
     public async Task<IActionResult> GetTrackingEvent(long id)
     {
@@ -78,6 +81,7 @@ public class DeliveryTrackingController : ControllerBase
     // POST: api/delivery-tracking/dispatch/{dispatchId}
     // =============================================
 
+    [Authorize(Policy = "Permission:outbound.ship")]
     [HttpPost("dispatch/{dispatchId:long}")]
     public async Task<IActionResult> CreateTrackingEvent(
         long dispatchId,

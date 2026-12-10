@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -19,6 +20,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-orders/1/reservations
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("reservations")]
         public async Task<IActionResult> GetReservations(long productionOrderId)
         {
@@ -65,6 +67,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-orders/1/reserve
+        [Authorize(Policy = "Permission:production.issue_materials")]
         [HttpPost("reserve")]
         public async Task<IActionResult> ReserveMaterials(long productionOrderId)
         {
@@ -309,6 +312,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-orders/1/release-reservations
+        [Authorize(Policy = "Permission:production.issue_materials")]
         [HttpPost("release-reservations")]
         public async Task<IActionResult> ReleaseReservations(long productionOrderId)
         {

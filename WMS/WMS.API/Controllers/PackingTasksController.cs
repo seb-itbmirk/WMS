@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -23,7 +24,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/packing-tasks
-
+        [Authorize(Policy = "Permission:outbound.view")]
         [HttpGet]
         public async Task<IActionResult> GetPackingTasks(
             [FromQuery] string? status = null)
@@ -43,8 +44,8 @@ namespace WMS.API.Controllers
             return Ok(tasks.Select(MapPackingTask));
         }
 
-
         // GET: api/packing-tasks/5
+        [Authorize(Policy = "Permission:outbound.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetPackingTask(long id)
         {
@@ -63,6 +64,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/packing-tasks/picking-tasks/5
+        [Authorize(Policy = "Permission:outbound.pack")]
         [HttpPost("picking-tasks/{pickingTaskId:long}")]
         public async Task<IActionResult> CreatePackingTask(
             long pickingTaskId,
@@ -262,6 +264,7 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/packing-tasks/5/start
+        [Authorize(Policy = "Permission:outbound.pack")]
         [HttpPut("{id:long}/start")]
         public async Task<IActionResult> StartPacking(long id)
         {
@@ -300,6 +303,7 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/packing-tasks/5/lines/10/confirm
+        [Authorize(Policy = "Permission:outbound.pack")]
         [HttpPut("{id:long}/lines/{lineId:long}/confirm")]
         public async Task<IActionResult> ConfirmPacking(
             long id,
