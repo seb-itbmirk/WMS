@@ -33,8 +33,8 @@ public class StorageBinsController : ControllerBase
     // GET: api/storage-bins
     // Used by Production Reporting and other modules
     // =========================================================
-    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet("/api/storage-bins")]
+    [Authorize(Policy = "Permission:locations.view")]
     public async Task<IActionResult> GetAllStorageBins()
     {
         var bins = await _context.StorageBins
@@ -61,8 +61,8 @@ public class StorageBinsController : ControllerBase
     // GET BINS BY WAREHOUSE AND ZONE
     // GET: api/warehouses/1/zones/2/bins
     // =========================================================
-    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet]
+    [Authorize(Policy = "Permission:locations.view")]
     public async Task<IActionResult> GetBins(
         long warehouseId,
         long zoneId)
@@ -98,8 +98,8 @@ public class StorageBinsController : ControllerBase
     // GET BIN BY ID
     // GET: api/warehouses/1/zones/2/bins/1
     // =========================================================
-    [Authorize(Policy = "Permission:locations.view")]
     [HttpGet("{id:long}")]
+    [Authorize(Policy = "Permission:locations.view")]
     public async Task<IActionResult> GetBin(
         long warehouseId,
         long zoneId,
@@ -144,8 +144,8 @@ public class StorageBinsController : ControllerBase
     // CREATE STORAGE BIN
     // POST: api/warehouses/1/zones/2/bins
     // =========================================================
-    [Authorize(Policy = "Permission:locations.manage")]
     [HttpPost]
+    [Authorize(Policy = "Permission:locations.manage")]
     public async Task<IActionResult> CreateBin(
         long warehouseId,
         long zoneId,
@@ -263,8 +263,8 @@ public class StorageBinsController : ControllerBase
     // UPDATE STORAGE BIN
     // PUT: api/warehouses/1/zones/2/bins/1
     // =========================================================
-    [Authorize(Policy = "Permission:locations.manage")]
     [HttpPut("{id:long}")]
+    [Authorize(Policy = "Permission:locations.manage")]
     public async Task<IActionResult> UpdateBin(
         long warehouseId,
         long zoneId,

@@ -1,6 +1,6 @@
-﻿
-using System.Data;
+﻿using System.Data;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -27,6 +27,7 @@ public class SalesOrderAllocationController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "Permission:outbound.view")]
     public async Task<IActionResult> GetAllocations(long salesOrderId)
     {
         var orderExists = await _context.SalesOrders
@@ -68,6 +69,7 @@ public class SalesOrderAllocationController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Permission:outbound.pick")]
     public async Task<IActionResult> Allocate(long salesOrderId)
     {
         await using var transaction =
@@ -282,7 +284,7 @@ public class SalesOrderAllocationController : ControllerBase
                             LotId = balance.LotId,
                             BinId = balance.BinId,
                             ReferenceType = ReferenceType,
-                            ReferenceId = order.SalesOrderId,
+                            ReferenceId = salesOrderId,
                             ReservedQuantity = reserveQuantity,
                             Status = "ACTIVE",
                             CreatedAt = DateTime.UtcNow,
@@ -360,6 +362,7 @@ public class SalesOrderAllocationController : ControllerBase
     }
 
     [HttpDelete]
+    [Authorize(Policy = "Permission:outbound.pick")]
     public async Task<IActionResult> ReleaseAllocations(long salesOrderId)
     {
         await using var transaction =

@@ -1,5 +1,6 @@
 ﻿
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -21,6 +22,7 @@ public class SalesOrdersController : ControllerBase
 
     // GET: api/sales-orders
     [HttpGet]
+    [Authorize(Policy = "Permission:outbound.view")]
     public async Task<IActionResult> GetAll()
     {
         var orders = await _context.SalesOrders
@@ -39,6 +41,7 @@ public class SalesOrdersController : ControllerBase
 
     // GET: api/sales-orders/1
     [HttpGet("{id:long}")]
+    [Authorize(Policy = "Permission:outbound.view")]
     public async Task<IActionResult> GetById(long id)
     {
         var order = await _context.SalesOrders
@@ -64,6 +67,7 @@ public class SalesOrdersController : ControllerBase
 
     // POST: api/sales-orders
     [HttpPost]
+    [Authorize(Policy = "Permission:outbound.pick")]
     public async Task<IActionResult> Create(CreateSalesOrderDto dto)
     {
         if (dto.Lines == null || dto.Lines.Count == 0)
@@ -159,6 +163,7 @@ public class SalesOrdersController : ControllerBase
     // PUT: api/sales-orders/1
     // Only DRAFT sales orders can be updated.
     [HttpPut("{id:long}")]
+    [Authorize(Policy = "Permission:outbound.pick")]
     public async Task<IActionResult> Update(
         long id,
         CreateSalesOrderDto dto)

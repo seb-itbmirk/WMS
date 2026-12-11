@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -21,6 +22,7 @@ namespace WMS.API.Controllers
 
         // GET: api/suppliers
         [HttpGet]
+        [Authorize(Policy = "Permission:purchasing.view")]
         public async Task<IActionResult> GetAll()
         {
             var suppliers = await _context.Suppliers
@@ -45,6 +47,7 @@ namespace WMS.API.Controllers
 
         // GET: api/suppliers/active
         [HttpGet("active")]
+        [Authorize(Policy = "Permission:purchasing.view")]
         public async Task<IActionResult> GetActive()
         {
             var suppliers = await _context.Suppliers
@@ -69,6 +72,7 @@ namespace WMS.API.Controllers
 
         // GET: api/suppliers/5
         [HttpGet("{id:long}")]
+        [Authorize(Policy = "Permission:purchasing.view")]
         public async Task<IActionResult> GetById(long id)
         {
             var supplier = await _context.Suppliers
@@ -101,6 +105,7 @@ namespace WMS.API.Controllers
 
         // POST: api/suppliers
         [HttpPost]
+        [Authorize(Policy = "Permission:suppliers.manage")]
         public async Task<IActionResult> Create(
             [FromBody] CreateSupplierDto dto)
         {
@@ -152,6 +157,7 @@ namespace WMS.API.Controllers
 
         // PUT: api/suppliers/5
         [HttpPut("{id:long}")]
+        [Authorize(Policy = "Permission:suppliers.manage")]
         public async Task<IActionResult> Update(
             long id,
             [FromBody] UpdateSupplierDto dto)

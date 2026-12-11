@@ -20,8 +20,8 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/item-barcodes
-        [Authorize(Policy = "Permission:items.view")]
         [HttpGet]
+        [Authorize(Policy = "Permission:items.view")]
         public async Task<IActionResult> GetAll()
         {
             var barcodes = await _context.ItemBarcodes
@@ -44,8 +44,8 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/item-barcodes/1
-        [Authorize(Policy = "Permission:items.view")]
         [HttpGet("{id:long}")]
+        [Authorize(Policy = "Permission:items.view")]
         public async Task<IActionResult> GetById(long id)
         {
             var barcode = await _context.ItemBarcodes
@@ -71,8 +71,8 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/item-barcodes/scan/4800000000012
-        [Authorize(Policy = "Permission:items.view")]
         [HttpGet("scan/{barcode}")]
+        [Authorize(Policy = "Permission:items.view")]
         public async Task<IActionResult> ScanBarcode(string barcode)
         {
             var result = await _context.ItemBarcodes
@@ -96,8 +96,8 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/item-barcodes
-        [Authorize(Policy = "Permission:items.manage")]
         [HttpPost]
+        [Authorize(Policy = "Permission:items.manage")]
         public async Task<IActionResult> Create(CreateItemBarcodeDto dto)
         {
             if (string.IsNullOrWhiteSpace(dto.BarcodeValue))
@@ -149,8 +149,8 @@ namespace WMS.API.Controllers
         }
 
         // PATCH: api/item-barcodes/1/deactivate
-        [Authorize(Policy = "Permission:items.manage")]
         [HttpPatch("{id:long}/deactivate")]
+        [Authorize(Policy = "Permission:items.manage")]
         public async Task<IActionResult> Deactivate(long id)
         {
             var barcode = await _context.ItemBarcodes

@@ -19,8 +19,8 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/units-of-measure
-        [Authorize(Policy = "Permission:items.view")]
         [HttpGet]
+        [Authorize(Policy = "Permission:items.view")]
         public async Task<IActionResult> GetAll()
         {
             var units = await _context.UnitsOfMeasures
@@ -32,8 +32,8 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/units-of-measure/1
-        [Authorize(Policy = "Permission:items.view")]
         [HttpGet("{id:long}")]
+        [Authorize(Policy = "Permission:items.view")]
         public async Task<IActionResult> GetById(long id)
         {
             var unit = await _context.UnitsOfMeasures
@@ -49,8 +49,8 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/units-of-measure
-        [Authorize(Policy = "Permission:items.manage")]
         [HttpPost]
+        [Authorize(Policy = "Permission:items.manage")]
         public async Task<IActionResult> Create([FromBody] UnitsOfMeasure unit)
         {
             if (unit == null)
@@ -110,8 +110,8 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/units-of-measure/1
-        [Authorize(Policy = "Permission:items.manage")]
         [HttpPut("{id:long}")]
+        [Authorize(Policy = "Permission:items.manage")]
         public async Task<IActionResult> Update(
             long id,
             [FromBody] UnitsOfMeasure updatedUnit)
@@ -175,8 +175,8 @@ namespace WMS.API.Controllers
         }
 
         // PATCH: api/units-of-measure/1/deactivate
-        [Authorize(Policy = "Permission:items.manage")]
         [HttpPatch("{id:long}/deactivate")]
+        [Authorize(Policy = "Permission:items.manage")]
         public async Task<IActionResult> Deactivate(long id)
         {
             var unit = await _context.UnitsOfMeasures

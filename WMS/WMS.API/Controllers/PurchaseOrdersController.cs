@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -19,6 +20,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/purchase-orders
+        [Authorize(Policy = "Permission:purchasing.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -42,6 +44,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/purchase-orders/open-for-receiving
+        [Authorize(Policy = "Permission:purchasing.view")]
         [HttpGet("open-for-receiving")]
         public async Task<IActionResult> GetOpenForReceiving()
         {
@@ -77,6 +80,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/purchase-orders/1
+        [Authorize(Policy = "Permission:purchasing.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -136,6 +140,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/purchase-orders
+        [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreatePurchaseOrderDto dto)
@@ -293,6 +298,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/purchase-orders/1/release
+        [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpPost("{id:long}/release")]
         public async Task<IActionResult> Release(long id)
         {
@@ -320,7 +326,7 @@ namespace WMS.API.Controllers
             {
                 return BadRequest(new
                 {
-                    message = "A purchase order must contain at least one item before it can be released."
+                    message = "Purchase order must contain at least one item before release."
                 });
             }
 
@@ -330,7 +336,7 @@ namespace WMS.API.Controllers
 
             return Ok(new
             {
-                message = "Purchase order released successfully and is now available for receiving.",
+                message = "Purchase order released successfully.",
                 purchaseOrder.PurchaseOrderId,
                 purchaseOrder.PoNumber,
                 purchaseOrder.Status
@@ -338,6 +344,7 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/purchase-orders/1
+        [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpPut("{id:long}")]
         public async Task<IActionResult> Update(
             long id,
@@ -433,6 +440,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/purchase-orders/1/lines
+        [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpPost("{id:long}/lines")]
         public async Task<IActionResult> AddLine(
             long id,
@@ -520,6 +528,7 @@ namespace WMS.API.Controllers
         }
 
         // PUT: api/purchase-orders/1/lines/1
+        [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpPut("{id:long}/lines/{lineId:long}")]
         public async Task<IActionResult> UpdateLine(
             long id,
@@ -616,6 +625,7 @@ namespace WMS.API.Controllers
         }
 
         // DELETE: api/purchase-orders/1/lines/1
+        [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpDelete("{id:long}/lines/{lineId:long}")]
         public async Task<IActionResult> DeleteLine(
             long id,

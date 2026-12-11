@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -19,6 +20,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-orders
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -53,6 +55,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-orders/dashboard
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("dashboard")]
         public async Task<IActionResult> GetDashboard()
         {
@@ -96,6 +99,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-orders/1
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}")]
         public async Task<IActionResult> GetById(long id)
         {
@@ -155,7 +159,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-orders/1/progress
-
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}/progress")]
         public async Task<IActionResult> GetProgress(long id)
         {
@@ -240,8 +244,8 @@ namespace WMS.API.Controllers
             });
         }
 
-
         // GET: api/production-orders/1/materials-summary
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("{id:long}/materials-summary")]
         public async Task<IActionResult> GetMaterialsSummary(long id)
         {
@@ -325,6 +329,7 @@ namespace WMS.API.Controllers
         }
 
         // GET: api/production-orders/history
+        [Authorize(Policy = "Permission:production.view")]
         [HttpGet("history")]
         public async Task<IActionResult> GetProductionHistory(
             [FromQuery] string? status,
@@ -430,6 +435,7 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/production-orders
+        [Authorize(Policy = "Permission:production.manage")]
         [HttpPost]
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionOrderDto dto)
