@@ -21,6 +21,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Policy = "Permission:customers.view")]
     public async Task<IActionResult> GetAll()
     {
         var customers = await _context.Customers
@@ -44,6 +45,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpGet("active")]
+    [Authorize(Policy = "Permission:customers.view")]
     public async Task<IActionResult> GetActive()
     {
         var customers = await _context.Customers
@@ -67,6 +69,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpGet("{id:long}")]
+    [Authorize(Policy = "Permission:customers.view")]
     public async Task<IActionResult> GetById(long id)
     {
         var customer = await _context.Customers
@@ -85,6 +88,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "Permission:customers.manage")]
     public async Task<IActionResult> Create(CreateCustomerDto dto)
     {
         var customerCode = dto.CustomerCode.Trim();
@@ -123,6 +127,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPut("{id:long}")]
+    [Authorize(Policy = "Permission:customers.manage")]
     public async Task<IActionResult> Update(
         long id,
         UpdateCustomerDto dto)
@@ -154,6 +159,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPatch("{id:long}/deactivate")]
+    [Authorize(Policy = "Permission:customers.manage")]
     public async Task<IActionResult> Deactivate(long id)
     {
         var customer = await _context.Customers
@@ -186,6 +192,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPatch("{id:long}/activate")]
+    [Authorize(Policy = "Permission:customers.manage")]
     public async Task<IActionResult> Activate(long id)
     {
         var customer = await _context.Customers

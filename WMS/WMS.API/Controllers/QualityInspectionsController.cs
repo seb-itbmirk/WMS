@@ -1,5 +1,6 @@
 ﻿
 using System.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -21,6 +22,7 @@ namespace WMS.API.Controllers
 
         // GET: api/quality-inspections
         [HttpGet]
+        [Authorize(Policy = "Permission:quality.view")]
         public async Task<IActionResult> GetAll()
         {
             var inspections = await _context.QualityInspections
@@ -48,6 +50,7 @@ namespace WMS.API.Controllers
 
         // GET: api/quality-inspections/1
         [HttpGet("{id:long}")]
+        [Authorize(Policy = "Permission:quality.view")]
         public async Task<IActionResult> GetById(long id)
         {
             var inspection = await _context.QualityInspections
@@ -100,6 +103,7 @@ namespace WMS.API.Controllers
 
         // POST: api/quality-inspections
         [HttpPost]
+        [Authorize(Policy = "Permission:quality.inspect")]
         public async Task<IActionResult> Create(
             [FromBody] CreateQualityInspectionDto dto)
         {
@@ -268,6 +272,7 @@ namespace WMS.API.Controllers
 
         // POST: api/quality-inspections/1/lines
         [HttpPost("{id:long}/lines")]
+        [Authorize(Policy = "Permission:quality.inspect")]
         public async Task<IActionResult> AddLine(
             long id,
             [FromBody] AddQualityInspectionLineDto dto)
@@ -387,6 +392,7 @@ namespace WMS.API.Controllers
 
         // POST: api/quality-inspections/1/finalize
         [HttpPost("{id:long}/finalize")]
+        [Authorize(Policy = "Permission:quality.manage")]
         public async Task<IActionResult> Finalize(
             long id,
             [FromBody] FinalizeQualityInspectionDto dto)

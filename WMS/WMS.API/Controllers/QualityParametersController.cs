@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -20,6 +21,7 @@ namespace WMS.API.Controllers
 
         // GET: api/quality-parameters
         [HttpGet]
+        [Authorize(Policy = "Permission:quality.view")]
         public async Task<IActionResult> GetAll()
         {
             var parameters = await _context.QualityParameters
@@ -40,6 +42,7 @@ namespace WMS.API.Controllers
 
         // GET: api/quality-parameters/1
         [HttpGet("{id:long}")]
+        [Authorize(Policy = "Permission:quality.view")]
         public async Task<IActionResult> GetById(long id)
         {
             var parameter = await _context.QualityParameters
@@ -68,6 +71,7 @@ namespace WMS.API.Controllers
 
         // POST: api/quality-parameters
         [HttpPost]
+        [Authorize(Policy = "Permission:quality.manage")]
         public async Task<IActionResult> Create(
             [FromBody] CreateQualityParameterDto dto)
         {
@@ -150,6 +154,7 @@ namespace WMS.API.Controllers
 
         // PUT: api/quality-parameters/1
         [HttpPut("{id:long}")]
+        [Authorize(Policy = "Permission:quality.manage")]
         public async Task<IActionResult> Update(
             long id,
             [FromBody] UpdateQualityParameterDto dto)

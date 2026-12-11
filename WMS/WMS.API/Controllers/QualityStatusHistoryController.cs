@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
@@ -18,6 +19,7 @@ namespace WMS.API.Controllers
 
         // GET: api/inventory-lots/4/quality-history
         [HttpGet]
+        [Authorize(Policy = "Permission:quality.view")]
         public async Task<IActionResult> GetByLotId(long lotId)
         {
             if (lotId <= 0)
