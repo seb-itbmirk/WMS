@@ -1,4 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 
 namespace WMS.API.DTOs;
 
@@ -15,6 +17,8 @@ public class CreateWarehouseDto
     public string? City { get; set; }
 
     public string? Address { get; set; }
+
+    public List<long> ProcessIds { get; set; } = new();
 }
 
 public class UpdateWarehouseDto
@@ -26,4 +30,6 @@ public class UpdateWarehouseDto
     public string? City { get; set; }
 
     public string? Address { get; set; }
+
+    public List<long> ProcessIds { get; set; } = new();
 }

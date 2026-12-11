@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 
 namespace WMS.API.Models;
@@ -36,4 +37,7 @@ public partial class Warehouse
     public virtual ICollection<WarehouseZone> WarehouseZones { get; set; } = new List<WarehouseZone>();
 
     public virtual ICollection<AppUser> Users { get; set; } = new List<AppUser>();
+
+    public virtual ICollection<WarehouseProcessAssignment> WarehouseProcessAssignments { get; set; }
+        = new List<WarehouseProcessAssignment>();
 }

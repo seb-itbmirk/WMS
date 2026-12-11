@@ -77,7 +77,8 @@ const availablePages = [
 
 function App({ currentUser, onLogout }) {
     const [page, setPage] = useState('Dashboard')
-        const {
+
+    const {
         dashboardSummary,
         dashboardLoading,
         dashboardError,
@@ -106,6 +107,10 @@ function App({ currentUser, onLogout }) {
     const [saving, setSaving] = useState(false)
     const [message, setMessage] = useState('')
 
+    // Warehouse process configuration
+    const [warehouseProcesses, setWarehouseProcesses] = useState([])
+    const [processesLoading, setProcessesLoading] = useState(false)
+
     useEffect(() => {
         loadData()
     }, [loadData])
@@ -115,6 +120,50 @@ function App({ currentUser, onLogout }) {
             loadProductionOrders()
         }
     }, [page, loadProductionOrders])
+
+    // Load available warehouse processes when opening a warehouse form.
+    useEffect(() => {
+        if (!showForm || formType !== 'warehouse') {
+            return
+        }
+
+        let cancelled = false
+
+        const loadWarehouseProcesses = async () => {
+            try {
+                setProcessesLoading(true)
+
+                const response = await api.get('/warehouses/processes')
+
+                if (!cancelled) {
+                    setWarehouseProcesses(response.data || [])
+                }
+            } catch (error) {
+                console.error(
+                    'Unable to load warehouse processes:',
+                    error
+                )
+
+                if (!cancelled) {
+                    setWarehouseProcesses([])
+                    setMessage(
+                        error.response?.data?.message ||
+                        'Unable to load warehouse processes.'
+                    )
+                }
+            } finally {
+                if (!cancelled) {
+                    setProcessesLoading(false)
+                }
+            }
+        }
+
+        loadWarehouseProcesses()
+
+        return () => {
+            cancelled = true
+        }
+    }, [showForm, formType])
 
     const openForm = (type, record = null) => {
         setFormType(type)
@@ -132,12 +181,16 @@ function App({ currentUser, onLogout }) {
                 warehouseCode: record.warehouseCode,
                 warehouseName: record.warehouseName,
                 city: record.city || '',
-                address: record.address || ''
+                address: record.address || '',
+                processIds: (
+                    record.warehouseProcessAssignments || []
+                ).map(assignment => assignment.processId)
             } : {
                 warehouseCode: '',
                 warehouseName: '',
                 city: '',
-                address: ''
+                address: '',
+                processIds: []
             })
         } else {
             setFormData(record ? {
@@ -175,10 +228,18 @@ function App({ currentUser, onLogout }) {
                 ? '/warehouses'
                 : '/item-categories'
 
+            // Ensure process IDs are numbers before sending to the API.
+            const payload = formType === 'warehouse'
+                ? {
+                    ...formData,
+                    processIds: (formData.processIds || []).map(Number)
+                }
+                : formData
+
             if (editingId) {
-                await api.put(`${endpoint}/${editingId}`, formData)
+                await api.put(`${endpoint}/${editingId}`, payload)
             } else {
-                await api.post(endpoint, formData)
+                await api.post(endpoint, payload)
             }
 
             setShowForm(false)
@@ -229,15 +290,12 @@ function App({ currentUser, onLogout }) {
             return
         }
 
-        // Dashboard is always accessible.
         if (newPage === 'Dashboard') {
             setPage(newPage)
             setMessage('')
             return
         }
 
-        // IMPORTANT:
-        // canAccessPage expects (page, user), not (user, permission).
         if (!canAccessPage(newPage, currentUser)) {
             console.warn('Access denied to page:', newPage)
             setPage('Dashboard')
@@ -266,7 +324,7 @@ function App({ currentUser, onLogout }) {
                 currentUser={currentUser}
                 onLogout={onLogout}
             >
-                
+
                 {visiblePage === 'Dashboard' && (
                     <Dashboard
                         currentUser={currentUser}
@@ -421,10 +479,6 @@ function App({ currentUser, onLogout }) {
                     <ProductionReportsPage />
                 )}
 
-                {visiblePage === 'Customers' && (
-                    <CustomersPage />
-                )}
-
                 {visiblePage === 'Sales Orders' && (
                     <SalesOrdersPage />
                 )}
@@ -465,6 +519,8 @@ function App({ currentUser, onLogout }) {
                 onClose={() => setShowForm(false)}
                 onInputChange={handleInputChange}
                 onSave={handleSave}
+                warehouseProcesses={warehouseProcesses}
+                processesLoading={processesLoading}
             />
         </>
     )

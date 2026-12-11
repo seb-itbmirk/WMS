@@ -120,6 +120,10 @@ public partial class WmsDbContext : DbContext
 
     public virtual DbSet<WarehouseZone> WarehouseZones { get; set; }
 
+    public virtual DbSet<WarehouseProcess> WarehouseProcesses { get; set; }
+
+    public virtual DbSet<WarehouseProcessAssignment> WarehouseProcessAssignments { get; set; }
+
     public virtual DbSet<ReplenishmentTask> ReplenishmentTasks { get; set; }
 
     public virtual DbSet<ReplenishmentTaskLine> ReplenishmentTaskLines { get; set; }
@@ -160,6 +164,83 @@ public partial class WmsDbContext : DbContext
             entity.Property(e => e.Username)
                 .HasMaxLength(80)
                 .HasColumnName("username");
+
+
+            // WAREHOUSE PROCESSES
+            modelBuilder.Entity<WarehouseProcess>(entity =>
+            {
+                entity.HasKey(e => e.ProcessId)
+                    .HasName("warehouse_processes_pkey");
+
+                entity.ToTable("warehouse_processes");
+
+                entity.HasIndex(e => e.ProcessCode)
+                    .IsUnique()
+                    .HasDatabaseName("warehouse_processes_process_code_key");
+
+                entity.Property(e => e.ProcessId)
+                    .UseIdentityAlwaysColumn()
+                    .HasColumnName("process_id");
+
+                entity.Property(e => e.ProcessCode)
+                    .HasMaxLength(50)
+                    .IsRequired()
+                    .HasColumnName("process_code");
+
+                entity.Property(e => e.ProcessName)
+                    .HasMaxLength(100)
+                    .IsRequired()
+                    .HasColumnName("process_name");
+
+                entity.Property(e => e.Description)
+                    .HasMaxLength(255)
+                    .HasColumnName("description");
+
+                entity.Property(e => e.IsActive)
+                    .HasDefaultValue(true)
+                    .HasColumnName("is_active");
+
+                entity.Property(e => e.CreatedAt)
+                    .HasDefaultValueSql("now()")
+                    .HasColumnName("created_at");
+            });
+
+            // WAREHOUSE PROCESS ASSIGNMENTS
+            modelBuilder.Entity<WarehouseProcessAssignment>(entity =>
+            {
+                entity.HasKey(e => new { e.WarehouseId, e.ProcessId })
+                    .HasName("warehouse_process_assignments_pkey");
+
+                entity.ToTable("warehouse_process_assignments");
+
+                entity.HasIndex(e => e.ProcessId)
+                    .HasDatabaseName("ix_warehouse_process_assignments_process_id");
+
+                entity.Property(e => e.WarehouseId)
+                    .HasColumnName("warehouse_id");
+
+                entity.Property(e => e.ProcessId)
+                    .HasColumnName("process_id");
+
+                entity.Property(e => e.CreatedAt)
+                    .HasDefaultValueSql("now()")
+                    .HasColumnName("created_at");
+
+                entity.HasOne(e => e.Warehouse)
+                    .WithMany(e => e.WarehouseProcessAssignments)
+                    .HasForeignKey(e => e.WarehouseId)
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName(
+                        "fk_warehouse_process_assignments_warehouse");
+
+                entity.HasOne(e => e.Process)
+                    .WithMany(e => e.WarehouseAssignments)
+                    .HasForeignKey(e => e.ProcessId)
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName(
+                        "fk_warehouse_process_assignments_process");
+            });
+
 
 
             modelBuilder.Entity<ReplenishmentTask>(entity =>

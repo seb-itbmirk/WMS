@@ -51,6 +51,52 @@ public class WarehousesController : ControllerBase
                 w.WarehouseId == warehouseId));
     }
 
+    private async Task<List<WarehouseProcessAssignment>?>
+        BuildProcessAssignmentsAsync(List<long>? processIds)
+    {
+        var ids = (processIds ?? new List<long>())
+            .Distinct()
+            .ToList();
+
+        if (ids.Any(id => id <= 0))
+            return null;
+
+        var processes = await _context.WarehouseProcesses
+            .Where(p => ids.Contains(p.ProcessId) && p.IsActive)
+            .ToListAsync();
+
+        if (processes.Count != ids.Count)
+            return null;
+
+        return ids.Select(id => new WarehouseProcessAssignment
+        {
+            ProcessId = id
+        }).ToList();
+    }
+
+
+    // GET: api/warehouses/processes
+    [HttpGet("processes")]
+    [Authorize(Policy = "Permission:warehouses.view")]
+    public async Task<IActionResult> GetWarehouseProcesses()
+    {
+        var processes = await _context.WarehouseProcesses
+            .AsNoTracking()
+            .Where(p => p.IsActive)
+            .OrderBy(p => p.ProcessName)
+            .Select(p => new
+            {
+                p.ProcessId,
+                p.ProcessCode,
+                p.ProcessName,
+                p.Description
+            })
+            .ToListAsync();
+
+        return Ok(processes);
+    }
+
+
     // GET: api/warehouses
     [HttpGet]
     [Authorize(Policy = "Permission:warehouses.view")]
@@ -63,12 +109,10 @@ public class WarehousesController : ControllerBase
 
         if (await IsSuperAdminAsync(userId))
         {
-            // Super Admin can see every warehouse.
             query = _context.Warehouses;
         }
         else
         {
-            // Other users only see assigned warehouses.
             query = _context.AppUsers
                 .Where(u => u.UserId == userId)
                 .SelectMany(u => u.Warehouses);
@@ -76,6 +120,8 @@ public class WarehousesController : ControllerBase
 
         var warehouses = await query
             .AsNoTracking()
+            .Include(w => w.WarehouseProcessAssignments)
+                .ThenInclude(a => a.Process)
             .OrderBy(w => w.WarehouseCode)
             .ToListAsync();
 
@@ -100,6 +146,8 @@ public class WarehousesController : ControllerBase
 
         var warehouse = await _context.Warehouses
             .AsNoTracking()
+            .Include(w => w.WarehouseProcessAssignments)
+                .ThenInclude(a => a.Process)
             .FirstOrDefaultAsync(w => w.WarehouseId == id);
 
         if (warehouse == null)
@@ -167,6 +215,17 @@ public class WarehousesController : ControllerBase
             });
         }
 
+        var assignments = await BuildProcessAssignmentsAsync(
+            dto.ProcessIds);
+
+        if (assignments == null)
+        {
+            return BadRequest(new
+            {
+                message = "One or more selected warehouse processes are invalid or inactive."
+            });
+        }
+
         var warehouse = new Warehouse
         {
             WarehouseCode = warehouseCode,
@@ -174,17 +233,25 @@ public class WarehousesController : ControllerBase
             City = dto.City?.Trim(),
             Address = dto.Address?.Trim(),
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            WarehouseProcessAssignments = assignments
         };
 
-        _context.Warehouses.Add(warehouse);
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync();
 
         try
         {
+            _context.Warehouses.Add(warehouse);
+
             await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
         }
         catch (DbUpdateException)
         {
+            await transaction.RollbackAsync();
+
             return Conflict(new
             {
                 message = "Unable to create warehouse. The warehouse code may already exist."
@@ -221,6 +288,7 @@ public class WarehousesController : ControllerBase
         }
 
         var warehouse = await _context.Warehouses
+            .Include(w => w.WarehouseProcessAssignments)
             .FirstOrDefaultAsync(w => w.WarehouseId == id);
 
         if (warehouse == null)
@@ -257,11 +325,44 @@ public class WarehousesController : ControllerBase
             });
         }
 
-        warehouse.WarehouseName = warehouseName;
-        warehouse.City = dto.City?.Trim();
-        warehouse.Address = dto.Address?.Trim();
+        var assignments = await BuildProcessAssignmentsAsync(
+            dto.ProcessIds);
 
-        await _context.SaveChangesAsync();
+        if (assignments == null)
+        {
+            return BadRequest(new
+            {
+                message = "One or more selected warehouse processes are invalid or inactive."
+            });
+        }
+
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync();
+
+        try
+        {
+            warehouse.WarehouseName = warehouseName;
+            warehouse.City = dto.City?.Trim();
+            warehouse.Address = dto.Address?.Trim();
+
+            _context.WarehouseProcessAssignments.RemoveRange(
+                warehouse.WarehouseProcessAssignments);
+
+            warehouse.WarehouseProcessAssignments = assignments;
+
+            await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync();
+
+            return Conflict(new
+            {
+                message = "Unable to update warehouse."
+            });
+        }
 
         return Ok(warehouse);
     }
@@ -301,7 +402,6 @@ public class WarehousesController : ControllerBase
             })
             .ToListAsync();
 
-        // Return an array, not the temporary diagnostic object.
         return Ok(warehouses);
     }
 
