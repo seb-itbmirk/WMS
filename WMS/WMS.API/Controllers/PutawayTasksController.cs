@@ -1,4 +1,4 @@
-﻿using WMS.API.Services;
+using WMS.API.Services;
 using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -69,6 +69,17 @@ namespace WMS.API.Controllers
                     ) AS "Value"
                     """)
                 .SingleAsync();
+        }
+
+        private async Task<bool> WarehouseSupportsProcessAsync(
+            long warehouseId,
+            string processCode)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.ProcessCode == processCode &&
+                    a.Process.IsActive);
         }
 
         // GET: api/putaway-tasks
@@ -240,6 +251,16 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Goods receipt line not found."
+                    });
+                }
+
+                if (!await WarehouseSupportsProcessAsync(
+                    goodsReceipt.WarehouseId,
+                    "PUTAWAY"))
+                {
+                    return Conflict(new
+                    {
+                        message = "Putaway is not enabled for this warehouse."
                     });
                 }
 
@@ -587,6 +608,16 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Putaway task not found."
+                    });
+                }
+
+                if (!await WarehouseSupportsProcessAsync(
+                    goodsReceipt.WarehouseId,
+                    "PUTAWAY"))
+                {
+                    return Conflict(new
+                    {
+                        message = "Putaway is not enabled for this warehouse."
                     });
                 }
 

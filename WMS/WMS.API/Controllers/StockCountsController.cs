@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +18,18 @@ namespace WMS.API.Controllers
         public StockCountsController(WmsDbContext context)
         {
             _context = context;
+        }
+
+        // Checks whether the warehouse has the requested process enabled.
+        private async Task<bool> WarehouseSupportsProcessAsync(
+            long warehouseId,
+            string processCode)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.ProcessCode == processCode &&
+                    a.Process.IsActive);
         }
 
         // Gets the authenticated user's ID from the JWT.
@@ -184,6 +196,14 @@ namespace WMS.API.Controllers
             if (!await HasWarehouseAccessAsync(dto.WarehouseId))
                 return Forbid();
 
+            if (!await WarehouseSupportsProcessAsync(
+                    dto.WarehouseId,
+                    "STOCK_COUNT"))
+            {
+                return BadRequest(
+                    "Stock Counting is not enabled for this warehouse.");
+            }
+
             var warehouseExists = await _context.Warehouses
                 .AsNoTracking()
                 .AnyAsync(w =>
@@ -262,6 +282,14 @@ namespace WMS.API.Controllers
 
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
+
+                if (!await WarehouseSupportsProcessAsync(
+                        count.WarehouseId,
+                        "STOCK_COUNT"))
+                {
+                    return BadRequest(
+                        "Stock Counting is not enabled for this warehouse.");
+                }
 
                 if (count.Status != "OPEN" &&
                     count.Status != "IN_PROGRESS")
@@ -392,6 +420,14 @@ namespace WMS.API.Controllers
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
 
+                if (!await WarehouseSupportsProcessAsync(
+                        count.WarehouseId,
+                        "STOCK_COUNT"))
+                {
+                    return BadRequest(
+                        "Stock Counting is not enabled for this warehouse.");
+                }
+
                 if (count.Status != "OPEN" &&
                     count.Status != "IN_PROGRESS")
                 {
@@ -462,6 +498,14 @@ namespace WMS.API.Controllers
 
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
+
+                if (!await WarehouseSupportsProcessAsync(
+                        count.WarehouseId,
+                        "STOCK_COUNT"))
+                {
+                    return BadRequest(
+                        "Stock Counting is not enabled for this warehouse.");
+                }
 
                 if (count.Status != "IN_PROGRESS")
                 {
@@ -551,6 +595,14 @@ namespace WMS.API.Controllers
 
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
+
+                if (!await WarehouseSupportsProcessAsync(
+                        count.WarehouseId,
+                        "STOCK_COUNT"))
+                {
+                    return BadRequest(
+                        "Stock Counting is not enabled for this warehouse.");
+                }
 
                 if (count.Status != "COMPLETED")
                 {

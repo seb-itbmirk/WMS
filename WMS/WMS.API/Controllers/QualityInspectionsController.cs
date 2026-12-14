@@ -20,6 +20,40 @@ namespace WMS.API.Controllers
             _context = context;
         }
 
+        private async Task<bool> WarehouseSupportsProcessAsync(
+            long warehouseId,
+            string processCode)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.ProcessCode == processCode &&
+                    a.Process.IsActive);
+        }
+
+        private async Task<long?> GetInspectionWarehouseIdAsync(
+            long? receiptId,
+            long? productionOrderId)
+        { 
+            if (receiptId.HasValue)
+            {
+                return await _context.GoodsReceipts
+                    .Where(r => r.ReceiptId == receiptId.Value)
+                    .Select(r => (long?)r.WarehouseId)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (productionOrderId.HasValue)
+            {
+                return await _context.ProductionOrders
+                    .Where(p => p.ProductionOrderId == productionOrderId.Value)
+                    .Select(p => (long?)p.WarehouseId)
+                    .FirstOrDefaultAsync();
+            }
+
+            return null;
+        }
+
         // GET: api/quality-inspections
         [HttpGet]
         [Authorize(Policy = "Permission:quality.view")]
@@ -212,6 +246,28 @@ namespace WMS.API.Controllers
                 });
             }
 
+            var warehouseId = await GetInspectionWarehouseIdAsync(
+                dto.ReceiptId,
+                dto.ProductionOrderId);
+
+            if (!warehouseId.HasValue)
+            {
+                return BadRequest(new
+                {
+                    message = "Unable to determine the inspection warehouse."
+                });
+            }
+
+            if (!await WarehouseSupportsProcessAsync(
+                warehouseId.Value,
+                "QUALITY_INSPECTION"))
+            {
+                return Conflict(new
+                {
+                    message = "Quality Inspection is not enabled for this warehouse."
+                });
+            }
+
             if (dto.InspectedBy.HasValue)
             {
                 var inspectorExists = await _context.AppUsers
@@ -304,6 +360,21 @@ namespace WMS.API.Controllers
                 return NotFound(new
                 {
                     message = "Quality inspection not found."
+                });
+            }
+
+            var warehouseId = await GetInspectionWarehouseIdAsync(
+                inspection.ReceiptId,
+                inspection.ProductionOrderId);
+
+            if (!warehouseId.HasValue ||
+                !await WarehouseSupportsProcessAsync(
+                    warehouseId.Value,
+                    "QUALITY_INSPECTION"))
+            {
+                return Conflict(new
+                {
+                    message = "Quality Inspection is not enabled for this warehouse."
                 });
             }
 
@@ -434,6 +505,21 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Quality inspection not found."
+                    });
+                }
+
+                var warehouseId = await GetInspectionWarehouseIdAsync(
+                    inspection.ReceiptId,
+                    inspection.ProductionOrderId);
+
+                if (!warehouseId.HasValue ||
+                    !await WarehouseSupportsProcessAsync(
+                        warehouseId.Value,
+                        "QUALITY_INSPECTION"))
+                {
+                    return Conflict(new
+                    {
+                        message = "Quality Inspection is not enabled for this warehouse."
                     });
                 }
 
