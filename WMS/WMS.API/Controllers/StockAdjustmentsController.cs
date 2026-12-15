@@ -1,4 +1,4 @@
-﻿using WMS.API.Services;
+using WMS.API.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -72,6 +72,29 @@ namespace WMS.API.Controllers
                     ) AS "Value"
                     """)
                 .SingleAsync();
+        }
+
+        private async Task<bool> WarehouseSupportsInventoryAsync(long warehouseId)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AsNoTracking()
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.IsActive &&
+                    a.Process.ProcessCode == "INVENTORY");
+        }
+
+        private async Task<IActionResult?> EnsureWarehouseSupportsInventoryAsync(
+            long warehouseId)
+        {
+            if (await WarehouseSupportsInventoryAsync(warehouseId))
+                return null;
+
+            return BadRequest(new
+            {
+                message = "Inventory Management is not enabled for this warehouse.",
+                requiredProcess = "INVENTORY"
+            });
         }
 
         private async Task<StockAdjustment?> LockAdjustmentAsync(long id)
@@ -259,6 +282,10 @@ namespace WMS.API.Controllers
                 });
             }
 
+            var processCheck = await EnsureWarehouseSupportsInventoryAsync(dto.WarehouseId);
+            if (processCheck != null)
+                return processCheck;
+
             var warehouseExists = await _context.Warehouses
                 .AsNoTracking()
                 .AnyAsync(w =>
@@ -379,6 +406,10 @@ namespace WMS.API.Controllers
                         message = "Stock adjustment not found."
                     });
                 }
+
+                var processCheck = await EnsureWarehouseSupportsInventoryAsync(adjustment.WarehouseId);
+                if (processCheck != null)
+                    return processCheck;
 
                 if (adjustment.Status != "DRAFT")
                 {
@@ -553,6 +584,10 @@ namespace WMS.API.Controllers
                         message = "Stock adjustment not found."
                     });
                 }
+
+                var processCheck = await EnsureWarehouseSupportsInventoryAsync(adjustment.WarehouseId);
+                if (processCheck != null)
+                    return processCheck;
 
                 if (adjustment.Status != "DRAFT")
                 {
@@ -730,6 +765,10 @@ namespace WMS.API.Controllers
                         message = "Stock adjustment not found."
                     });
                 }
+
+                var processCheck = await EnsureWarehouseSupportsInventoryAsync(adjustment.WarehouseId);
+                if (processCheck != null)
+                    return processCheck;
 
                 if (adjustment.Status != "DRAFT")
                 {

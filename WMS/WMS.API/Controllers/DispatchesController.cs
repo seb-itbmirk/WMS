@@ -89,6 +89,16 @@ public class DispatchesController : ControllerBase
             if (packingTask == null)
                 return NotFound(new { message = "Packing task not found." });
 
+            if (!await WarehouseSupportsProcessAsync(
+                    packingTask.PickingTask.SalesOrder.WarehouseId, "SHIPPING"))
+            {
+                await transaction.RollbackAsync();
+                return BadRequest(new
+                {
+                    message = "Shipping is not enabled for the packing task's warehouse."
+                });
+            }
+
             if (packingTask.Status != "COMPLETED")
             {
                 return BadRequest(new
@@ -195,10 +205,22 @@ public class DispatchesController : ControllerBase
         [FromBody] UpdateDispatchStatusDto dto)
     {
         var dispatch = await _context.Dispatches
+            .Include(x => x.PackingTask)
+                .ThenInclude(x => x.PickingTask)
+                    .ThenInclude(x => x.SalesOrder)
             .FirstOrDefaultAsync(x => x.DispatchId == id);
 
         if (dispatch == null)
             return NotFound(new { message = "Dispatch not found." });
+
+        if (!await WarehouseSupportsProcessAsync(
+                dispatch.PackingTask.PickingTask.SalesOrder.WarehouseId, "SHIPPING"))
+        {
+            return BadRequest(new
+            {
+                message = "Shipping is not enabled for the dispatch's warehouse."
+            });
+        }
 
         var newStatus = dto.Status.Trim().ToUpper();
 
@@ -253,6 +275,15 @@ public class DispatchesController : ControllerBase
     // =============================================
     // PRIVATE QUERY
     // =============================================
+
+    private Task<bool> WarehouseSupportsProcessAsync(long warehouseId, string processCode)
+    {
+        return _context.WarehouseProcessAssignments
+            .AnyAsync(a =>
+                a.WarehouseId == warehouseId &&
+                a.Process.ProcessCode == processCode &&
+                a.Process.IsActive);
+    }
 
     private IQueryable<Dispatch> GetDispatchQuery()
     {

@@ -4704,3 +4704,423 @@
     letter-spacing: 0;
 }
 
+
+/* =========================================
+   WAREHOUSE PROCESS SELECTION
+========================================= */
+
+.warehouse-process-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0 16px;
+    padding: 13px 15px;
+    background: #f6f9f7;
+    border: 1px solid #e3ebe5;
+    border-radius: 9px;
+}
+
+.warehouse-process-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.warehouse-process-actions button {
+    padding: 7px 11px;
+    border: 1px solid #d5e2d9;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #315b45;
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.warehouse-process-actions button:hover {
+    background: #eaf3ed;
+    border-color: #8eae98;
+}
+
+.warehouse-process-group-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 20px 0 10px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #e8eee9;
+}
+
+.warehouse-process-group-heading h4 {
+    margin: 0;
+    color: #294b38;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.warehouse-process-group-heading span {
+    color: #829087;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.warehouse-process-group-heading button {
+    padding: 5px 9px;
+    border: 1px solid #dce7df;
+    border-radius: 5px;
+    background: #f7faf8;
+    color: #47745a;
+    font-size: 10px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.warehouse-process-group-heading button:hover {
+    background: #eaf3ed;
+}
+
+.warehouse-process-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.warehouse-process-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid #e5ebe6;
+    border-radius: 8px;
+    background: #ffffff;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.warehouse-process-item:hover {
+    border-color: #a9c5b1;
+    background: #f8fbf9;
+}
+
+.warehouse-process-item input[type="checkbox"] {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    padding: 0;
+    accent-color: #477b63;
+    cursor: pointer;
+}
+
+.warehouse-process-item label {
+    flex: 1;
+    min-width: 0;
+    margin: 0 !important;
+    color: #34483b !important;
+    font-size: 12px !important;
+    font-weight: 650 !important;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+.warehouse-process-item:has(input:checked) {
+    border-color: #91b49b;
+    background: #f1f7f2;
+}
+
+.warehouse-process-counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border-radius: 20px;
+    background: #eaf3ed;
+    color: #356447;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.warehouse-process-error {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid #f0ceca;
+    border-radius: 7px;
+    background: #fff4f2;
+    color: #a33e35;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+    .warehouse-process-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .warehouse-process-actions {
+        width: 100%;
+    }
+
+    .warehouse-process-actions button {
+        flex: 1;
+    }
+
+    .warehouse-process-group-heading {
+        align-items: flex-start;
+    }
+}
+
+
+/* =========================================
+   WAREHOUSE PROCESS BADGES
+========================================= */
+
+.warehouse-process-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 180px;
+    max-width: 380px;
+}
+
+.warehouse-process-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 9px;
+    border: 1px solid #d8e8dc;
+    border-radius: 20px;
+    background: #edf6ef;
+    color: #356447;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.warehouse-no-processes {
+    color: #9a7770;
+    font-size: 11px;
+    font-style: italic;
+}
+
+
+/* =========================================
+   WAREHOUSE MANAGEMENT MODAL - IMPROVED DESIGN
+========================================= */
+
+.management-modal {
+    max-width: 650px;
+    padding: 30px;
+    border-radius: 16px;
+}
+
+.management-modal .modal-heading {
+    padding-bottom: 18px;
+    border-bottom: 1px solid #e8eee9;
+}
+
+.management-modal .modal-heading h2 {
+    font-size: 23px;
+    font-weight: 750;
+    text-transform: capitalize;
+}
+
+.management-modal form > label {
+    display: block;
+    margin: 17px 0 7px;
+    color: #34483b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.management-modal form > input,
+.management-modal form > textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #dce5de;
+    border-radius: 8px;
+    background: #fbfdfb;
+    color: #263d30;
+    font-size: 13px;
+    transition: border-color .2s, box-shadow .2s;
+}
+
+.management-modal form > input:focus,
+.management-modal form > textarea:focus {
+    border-color: #548568;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(71, 123, 99, .10);
+}
+
+.management-modal form > input:disabled {
+    background: #f0f3f0;
+    color: #87938a;
+    cursor: not-allowed;
+}
+
+/* PROCESS SELECTION CONTAINER */
+
+.warehouse-process-section {
+    margin-top: 25px;
+    padding: 20px;
+    border: 1px solid #dce9df;
+    border-radius: 12px;
+    background: #f8fbf8;
+}
+
+.warehouse-process-heading {
+    margin-bottom: 16px;
+}
+
+.warehouse-process-heading h3 {
+    margin: 0 0 6px;
+    color: #294b38;
+    font-size: 15px;
+    font-weight: 750;
+}
+
+.warehouse-process-heading p {
+    margin: 0;
+    color: #78867c;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.warehouse-process-summary {
+    display: flex;
+    align-items: center;
+    margin-bottom: 18px;
+    padding: 10px 13px;
+    border: 1px solid #d7e8dc;
+    border-radius: 8px;
+    background: #eaf4ed;
+    color: #356447;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+/* PROCESS GROUPS */
+
+.warehouse-process-group {
+    margin-top: 18px;
+}
+
+.warehouse-process-group h4 {
+    margin: 0 0 10px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #e1eae3;
+    color: #3c5745;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+/* PROCESS CHECKBOX CARDS */
+
+.warehouse-process-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.warehouse-process-option {
+    display: flex !important;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 12px;
+    border: 1px solid #e0e9e2;
+    border-radius: 9px;
+    background: #fff;
+    cursor: pointer;
+    transition: border-color .2s, background .2s, box-shadow .2s;
+}
+
+.warehouse-process-option:hover {
+    border-color: #9cbea5;
+    background: #f5faf6;
+}
+
+.warehouse-process-option:has(input:checked) {
+    border-color: #80ad8d;
+    background: #edf6ef;
+    box-shadow: 0 0 0 1px rgba(71, 123, 99, .08);
+}
+
+.warehouse-process-option input[type="checkbox"] {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    padding: 0;
+    accent-color: #477b63;
+    cursor: pointer;
+}
+
+.warehouse-process-option span {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.warehouse-process-option strong {
+    color: #344d3c;
+    font-size: 11px;
+    font-weight: 750;
+    line-height: 1.4;
+}
+
+.warehouse-process-option small {
+    color: #859188;
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+/* MODAL FOOTER */
+
+.management-modal .modal-actions {
+    position: sticky;
+    bottom: -30px;
+    margin: 25px -30px -30px;
+    padding: 16px 30px;
+    border-top: 1px solid #e8eee9;
+    background: #fff;
+}
+
+.management-modal .modal-actions button {
+    min-width: 110px;
+    padding: 11px 17px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 600px) {
+    .management-modal {
+        padding: 20px;
+        max-height: 92vh;
+    }
+
+    .warehouse-process-section {
+        padding: 14px;
+    }
+
+    .warehouse-process-options {
+        grid-template-columns: 1fr;
+    }
+
+    .management-modal .modal-actions {
+        bottom: -20px;
+        margin: 20px -20px -20px;
+        padding: 13px 20px;
+    }
+}

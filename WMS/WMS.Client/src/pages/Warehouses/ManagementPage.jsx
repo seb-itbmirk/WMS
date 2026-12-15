@@ -11,6 +11,15 @@ function ManagementPage({
 }) {
     const isWarehouse = type === 'warehouse'
 
+    const getWarehouseProcesses = record => {
+        return (record.warehouseProcessAssignments || [])
+            .map(assignment => assignment.process)
+            .filter(Boolean)
+            .sort((a, b) =>
+                (a.processName || '').localeCompare(b.processName || '')
+            )
+    }
+
     return (
         <section className="management-page">
             <div className="management-page-heading">
@@ -59,6 +68,7 @@ function ManagementPage({
                                     <th>CODE</th>
                                     <th>NAME</th>
                                     {isWarehouse && <th>CITY</th>}
+                                    {isWarehouse && <th>ALLOWED PROCESSES</th>}
                                     {!isWarehouse && <th>DESCRIPTION</th>}
                                     <th>STATUS</th>
                                     <th>ACTIONS</th>
@@ -66,71 +76,101 @@ function ManagementPage({
                             </thead>
 
                             <tbody>
-                                {records.map(record => (
-                                    <tr
-                                        key={
-                                            isWarehouse
-                                                ? record.warehouseId
-                                                : record.categoryId
-                                        }
-                                    >
-                                        <td>
-                                            {isWarehouse
-                                                ? record.warehouseCode
-                                                : record.categoryCode}
-                                        </td>
+                                {records.map(record => {
+                                    const processes = isWarehouse
+                                        ? getWarehouseProcesses(record)
+                                        : []
 
-                                        <td>
-                                            {isWarehouse
-                                                ? record.warehouseName
-                                                : record.categoryName}
-                                        </td>
+                                    return (
+                                        <tr
+                                            key={
+                                                isWarehouse
+                                                    ? record.warehouseId
+                                                    : record.categoryId
+                                            }
+                                        >
+                                            <td>
+                                                {isWarehouse
+                                                    ? record.warehouseCode
+                                                    : record.categoryCode}
+                                            </td>
 
-                                        <td>
-                                            {isWarehouse
-                                                ? record.city || '—'
-                                                : record.description || '—'}
-                                        </td>
+                                            <td>
+                                                {isWarehouse
+                                                    ? record.warehouseName
+                                                    : record.categoryName}
+                                            </td>
 
-                                        <td>
-                                            <span
-                                                className={
-                                                    record.isActive
-                                                        ? 'status-active'
-                                                        : 'status-inactive'
-                                                }
-                                            >
-                                                {record.isActive ? 'Active' : 'Inactive'}
-                                            </span>
-                                        </td>
+                                            <td>
+                                                {isWarehouse
+                                                    ? record.city || '—'
+                                                    : record.description || '—'}
+                                            </td>
 
-                                        <td>
-                                            <div className="table-actions">
-                                                <button
-                                                    className="edit-button"
-                                                    onClick={() => onEdit(record)}
+                                            {isWarehouse && (
+                                                <td>
+                                                    {processes.length > 0 ? (
+                                                        <div className="warehouse-process-list">
+                                                            {processes.map(process => (
+                                                                <span
+                                                                    className="warehouse-process-badge"
+                                                                    key={process.processId}
+                                                                    title={process.description || process.processName}
+                                                                >
+                                                                    {process.processName}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="warehouse-no-processes">
+                                                            No processes assigned
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            )}
+
+                                            <td>
+                                                <span
+                                                    className={
+                                                        record.isActive
+                                                            ? 'status-active'
+                                                            : 'status-inactive'
+                                                    }
                                                 >
-                                                    Edit
-                                                </button>
+                                                    {record.isActive
+                                                        ? 'Active'
+                                                        : 'Inactive'}
+                                                </span>
+                                            </td>
 
-                                                {record.isActive && (
+                                            <td>
+                                                <div className="table-actions">
                                                     <button
-                                                        className="deactivate-button"
-                                                        onClick={() =>
-                                                            onDeactivate(
-                                                                isWarehouse
-                                                                    ? record.warehouseId
-                                                                    : record.categoryId
-                                                            )
-                                                        }
+                                                        className="edit-button"
+                                                        onClick={() => onEdit(record)}
                                                     >
-                                                        Deactivate
+                                                        Edit
                                                     </button>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
+
+                                                    {record.isActive && (
+                                                        <button
+                                                            className="deactivate-button"
+                                                            onClick={() =>
+                                                                onDeactivate(
+                                                                    isWarehouse
+                                                                        ? record.warehouseId
+                                                                        : record.categoryId
+                                                                )
+                                                            }
+                                                        >
+                                                            Deactivate
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )
+                                })}
                             </tbody>
                         </table>
                     </div>

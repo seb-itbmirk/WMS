@@ -1,4 +1,6 @@
 
+import { useState } from 'react'
+
 function ManagementModal({
     showForm,
     formType,
@@ -12,13 +14,15 @@ function ManagementModal({
     warehouseProcesses = [],
     processesLoading = false
 }) {
+    const [processSelectionError, setProcessSelectionError] = useState('')
+
     if (!showForm) return null
 
     const selectedProcessIds = formData.processIds || []
 
     const handleProcessChange = (processId, checked) => {
         const nextProcessIds = checked
-            ? [...selectedProcessIds, processId]
+            ? [...new Set([...selectedProcessIds, processId])]
             : selectedProcessIds.filter(id => id !== processId)
 
         onInputChange({
@@ -27,6 +31,63 @@ function ManagementModal({
                 value: nextProcessIds
             }
         })
+
+        setProcessSelectionError('')
+    }
+
+    const handleSelectAll = () => {
+        onInputChange({
+            target: {
+                name: 'processIds',
+                value: warehouseProcesses.map(process => process.processId)
+            }
+        })
+
+        setProcessSelectionError('')
+    }
+
+    const handleClearAll = () => {
+        onInputChange({
+            target: {
+                name: 'processIds',
+                value: []
+            }
+        })
+
+        setProcessSelectionError('')
+    }
+
+    const handleGroupChange = (processIds, checked) => {
+        const nextProcessIds = checked
+            ? [...new Set([...selectedProcessIds, ...processIds])]
+            : selectedProcessIds.filter(id => !processIds.includes(id))
+
+        onInputChange({
+            target: {
+                name: 'processIds',
+                value: nextProcessIds
+            }
+        })
+
+        setProcessSelectionError('')
+    }
+
+    const handleFormSubmit = event => {
+        if (
+            formType === 'warehouse' &&
+            selectedProcessIds.length === 0
+        ) {
+            event.preventDefault()
+
+            setProcessSelectionError(
+                'Please select at least one warehouse operation.'
+            )
+
+            return
+        }
+
+        setProcessSelectionError('')
+        onSave(event)
     }
 
     const processGroups = [
@@ -79,7 +140,7 @@ function ManagementModal({
                     </button>
                 </div>
 
-                <form onSubmit={onSave}>
+                <form onSubmit={handleFormSubmit}>
                     {formType === 'warehouse' ? (
                         <>
                             <label>Warehouse code</label>
@@ -121,10 +182,11 @@ function ManagementModal({
 
                             <div className="warehouse-process-section">
                                 <div className="warehouse-process-heading">
-                                    <h3>Allowed Warehouse Processes</h3>
+                                    <h3>Warehouse Operations</h3>
                                     <p>
                                         Select the operations that this
-                                        warehouse is allowed to handle.
+                                        warehouse is capable of performing.
+                                        You can select multiple operations.
                                     </p>
                                 </div>
 
@@ -136,10 +198,33 @@ function ManagementModal({
                                     </p>
                                 ) : (
                                     <>
-                                        <div className="warehouse-process-summary">
-                                            {selectedProcessIds.length} of{' '}
-                                            {warehouseProcesses.length} processes
-                                            selected
+                                        <div className="warehouse-process-toolbar">
+                                            <div className="warehouse-process-summary">
+                                                <strong>
+                                                    {selectedProcessIds.length}
+                                                </strong>
+                                                {' '}/{' '}
+                                                {warehouseProcesses.length}
+                                                {' '}operations selected
+                                            </div>
+
+                                            <div className="warehouse-process-actions">
+                                                <button
+                                                    type="button"
+                                                    className="secondary-button"
+                                                    onClick={handleSelectAll}
+                                                >
+                                                    Select All
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    className="secondary-button"
+                                                    onClick={handleClearAll}
+                                                >
+                                                    Clear All
+                                                </button>
+                                            </div>
                                         </div>
 
                                         {processGroups.map(group => {
@@ -155,12 +240,53 @@ function ManagementModal({
                                                 return null
                                             }
 
+                                            const groupProcessIds =
+                                                groupProcesses.map(
+                                                    process => process.processId
+                                                )
+
+                                            const selectedInGroup =
+                                                groupProcessIds.filter(
+                                                    id =>
+                                                        selectedProcessIds.includes(id)
+                                                ).length
+
+                                            const allGroupSelected =
+                                                selectedInGroup ===
+                                                groupProcessIds.length
+
                                             return (
                                                 <div
                                                     className="warehouse-process-group"
                                                     key={group.name}
                                                 >
-                                                    <h4>{group.name}</h4>
+                                                    <div className="warehouse-process-group-heading">
+                                                        <div>
+                                                            <h4>{group.name}</h4>
+
+                                                            <small>
+                                                                {selectedInGroup}
+                                                                {' '}of{' '}
+                                                                {groupProcesses.length}
+                                                                {' '}selected
+                                                            </small>
+                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            className="secondary-button"
+                                                            onClick={() =>
+                                                                handleGroupChange(
+                                                                    groupProcessIds,
+                                                                    !allGroupSelected
+                                                                )
+                                                            }
+                                                        >
+                                                            {allGroupSelected
+                                                                ? 'Clear Group'
+                                                                : 'Select Group'}
+                                                        </button>
+                                                    </div>
 
                                                     <div className="warehouse-process-options">
                                                         {groupProcesses.map(process => (
@@ -199,6 +325,12 @@ function ManagementModal({
                                             )
                                         })}
                                     </>
+                                )}
+
+                                {processSelectionError && (
+                                    <div className="form-error">
+                                        {processSelectionError}
+                                    </div>
                                 )}
                             </div>
                         </>

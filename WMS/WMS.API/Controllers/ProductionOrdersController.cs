@@ -14,6 +14,17 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
 
+        private async Task<bool> WarehouseSupportsProcessAsync(
+            long warehouseId,
+            string processCode)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.ProcessCode == processCode &&
+                    a.Process.IsActive);
+        }
+
         public ProductionOrdersController(WmsDbContext context)
         {
             _context = context;
@@ -597,6 +608,14 @@ namespace WMS.API.Controllers
                 return BadRequest(new
                 {
                     message = "Warehouse does not exist or is inactive."
+                });
+            }
+
+            if (!await WarehouseSupportsProcessAsync(dto.WarehouseId, "PRODUCTION"))
+            {
+                return BadRequest(new
+                {
+                    message = "Production is not enabled for the selected warehouse."
                 });
             }
 

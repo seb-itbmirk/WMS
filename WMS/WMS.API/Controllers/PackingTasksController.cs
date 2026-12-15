@@ -90,6 +90,16 @@ namespace WMS.API.Controllers
                     });
                 }
 
+                if (!await WarehouseSupportsProcessAsync(
+                        pickingTask.SalesOrder.WarehouseId, "PACKING"))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new
+                    {
+                        message = "Packing is not enabled for the picking task's warehouse."
+                    });
+                }
+
                 if (pickingTask.Status != "COMPLETED")
                 {
                     return BadRequest(new
@@ -269,6 +279,8 @@ namespace WMS.API.Controllers
         public async Task<IActionResult> StartPacking(long id)
         {
             var task = await _context.PackingTasks
+                .Include(p => p.PickingTask)
+                    .ThenInclude(p => p.SalesOrder)
                 .FirstOrDefaultAsync(p => p.PackingTaskId == id);
 
             if (task == null)
@@ -276,6 +288,15 @@ namespace WMS.API.Controllers
                 return NotFound(new
                 {
                     message = "Packing task not found."
+                });
+            }
+
+            if (!await WarehouseSupportsProcessAsync(
+                    task.PickingTask.SalesOrder.WarehouseId, "PACKING"))
+            {
+                return BadRequest(new
+                {
+                    message = "Packing is not enabled for the picking task's warehouse."
                 });
             }
 
@@ -326,6 +347,16 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Packing task not found."
+                    });
+                }
+
+                if (!await WarehouseSupportsProcessAsync(
+                        task.PickingTask.SalesOrder.WarehouseId, "PACKING"))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new
+                    {
+                        message = "Packing is not enabled for the picking task's warehouse."
                     });
                 }
 
@@ -444,6 +475,15 @@ namespace WMS.API.Controllers
                     message = "An error occurred while confirming the packed quantity."
                 });
             }
+        }
+
+        private Task<bool> WarehouseSupportsProcessAsync(long warehouseId, string processCode)
+        {
+            return _context.WarehouseProcessAssignments
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.ProcessCode == processCode &&
+                    a.Process.IsActive);
         }
 
         private IQueryable<PackingTask> GetPackingTaskQuery()

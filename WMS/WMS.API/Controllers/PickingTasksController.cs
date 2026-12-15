@@ -139,6 +139,15 @@ public class PickingTasksController : ControllerBase
                 });
             }
 
+            if (!await WarehouseSupportsProcessAsync(order.WarehouseId, "PICKING"))
+            {
+                await transaction.RollbackAsync();
+                return BadRequest(new
+                {
+                    message = "Picking is not enabled for the sales order's warehouse."
+                });
+            }
+
             if (order.Status != "ALLOCATED")
             {
                 await transaction.RollbackAsync();
@@ -379,6 +388,15 @@ public class PickingTasksController : ControllerBase
                 });
             }
 
+            if (!await WarehouseSupportsProcessAsync(task.SalesOrder.WarehouseId, "PICKING"))
+            {
+                await transaction.RollbackAsync();
+                return BadRequest(new
+                {
+                    message = "Picking is not enabled for the sales order's warehouse."
+                });
+            }
+
             if (task.Status != "PENDING")
             {
                 await transaction.RollbackAsync();
@@ -480,6 +498,15 @@ public class PickingTasksController : ControllerBase
                 return NotFound(new
                 {
                     message = "Picking task not found."
+                });
+            }
+
+            if (!await WarehouseSupportsProcessAsync(task.SalesOrder.WarehouseId, "PICKING"))
+            {
+                await transaction.RollbackAsync();
+                return BadRequest(new
+                {
+                    message = "Picking is not enabled for the sales order's warehouse."
                 });
             }
 
@@ -620,6 +647,15 @@ public class PickingTasksController : ControllerBase
                 message = "An error occurred while confirming the picked quantity."
             });
         }
+    }
+
+    private Task<bool> WarehouseSupportsProcessAsync(long warehouseId, string processCode)
+    {
+        return _context.WarehouseProcessAssignments
+            .AnyAsync(a =>
+                a.WarehouseId == warehouseId &&
+                a.Process.ProcessCode == processCode &&
+                a.Process.IsActive);
     }
 
     private long? GetCurrentUserId()

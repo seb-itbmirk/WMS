@@ -16,6 +16,17 @@ namespace WMS.API.Controllers
         private readonly WmsDbContext _context;
         private readonly ILogger<ProductionMaterialIssuesController> _logger;
 
+        private async Task<bool> WarehouseSupportsProcessAsync(
+            long warehouseId,
+            string processCode)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.ProcessCode == processCode &&
+                    a.Process.IsActive);
+        }
+
         public ProductionMaterialIssuesController(
             WmsDbContext context,
             ILogger<ProductionMaterialIssuesController> logger)
@@ -129,6 +140,14 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Production order not found."
+                    });
+                }
+
+                if (!await WarehouseSupportsProcessAsync(order.WarehouseId, "MATERIAL_ISSUING"))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Material issuing is not enabled for the production order's warehouse."
                     });
                 }
 
@@ -373,6 +392,14 @@ namespace WMS.API.Controllers
                 }
 
                 var order = issue.ProductionOrder;
+
+                if (!await WarehouseSupportsProcessAsync(issue.WarehouseId, "MATERIAL_ISSUING"))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Material issuing is not enabled for this warehouse."
+                    });
+                }
 
                 if (order.ProductionStatus != "RELEASED" &&
                     order.ProductionStatus != "IN_PROGRESS")

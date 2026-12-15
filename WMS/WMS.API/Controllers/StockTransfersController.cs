@@ -74,6 +74,18 @@ namespace WMS.API.Controllers
                 .SingleAsync();
         }
 
+        private async Task<bool> WarehouseSupportsProcessAsync(
+            long warehouseId,
+            string processCode)
+        {
+            return await _context.WarehouseProcessAssignments
+                .AsNoTracking()
+                .AnyAsync(a =>
+                    a.WarehouseId == warehouseId &&
+                    a.Process.IsActive &&
+                    a.Process.ProcessCode == processCode);
+        }
+
         private async Task<StockTransfer?> LockTransferAsync(long id)
         {
             return await _context.StockTransfers
@@ -268,6 +280,15 @@ namespace WMS.API.Controllers
                 return NotFound("One or both warehouses were not found.");
             }
 
+            if (!await WarehouseSupportsProcessAsync(
+                    dto.SourceWarehouseId, "STOCK_TRANSFER") ||
+                !await WarehouseSupportsProcessAsync(
+                    dto.DestinationWarehouseId, "STOCK_TRANSFER"))
+            {
+                return BadRequest(
+                    "Stock Transfer is not enabled for both the source and destination warehouses.");
+            }
+
             var numberExists = await _context.StockTransfers
                 .AnyAsync(t => t.TransferNumber == transferNumber);
 
@@ -445,6 +466,13 @@ namespace WMS.API.Controllers
 
                 if (!await HasWarehouseAccessAsync(transfer.SourceWarehouseId))
                     return NotFound("Stock transfer not found.");
+
+                if (!await WarehouseSupportsProcessAsync(
+                    transfer.SourceWarehouseId, "STOCK_TRANSFER"))
+                {
+                    return BadRequest(
+                        "Stock Transfer is not enabled for the source warehouse.");
+                }
 
                 await _context.Entry(transfer)
                     .Collection(t => t.StockTransferLines)
@@ -660,6 +688,13 @@ namespace WMS.API.Controllers
                     transfer.DestinationWarehouseId))
                 {
                     return NotFound("Stock transfer not found.");
+                }
+
+                if (!await WarehouseSupportsProcessAsync(
+                    transfer.DestinationWarehouseId, "STOCK_TRANSFER"))
+                {
+                    return BadRequest(
+                        "Stock Transfer is not enabled for the destination warehouse.");
                 }
 
                 await _context.Entry(transfer)

@@ -1,4 +1,4 @@
-﻿using WMS.API.Services;
+using WMS.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -55,6 +55,28 @@ public class ReplenishmentTasksController : ControllerBase
             FROM user_warehouse_access
             WHERE user_id = {userId}
             """).ToListAsync();
+    }
+
+    private async Task<bool> WarehouseSupportsReplenishmentAsync(long warehouseId)
+    {
+        return await _context.WarehouseProcessAssignments
+            .AnyAsync(a =>
+                a.WarehouseId == warehouseId &&
+                a.Process.ProcessCode == "REPLENISHMENT" &&
+                a.Process.IsActive);
+    }
+
+    private async Task<IActionResult?> EnsureWarehouseSupportsReplenishmentAsync(
+        long warehouseId)
+    {
+        if (await WarehouseSupportsReplenishmentAsync(warehouseId))
+            return null;
+
+        return BadRequest(new
+        {
+            message = "Replenishment is not enabled for this warehouse.",
+            requiredProcess = "REPLENISHMENT"
+        });
     }
 
     // =========================================================
@@ -358,6 +380,12 @@ public class ReplenishmentTasksController : ControllerBase
                 message = "Warehouse does not exist or is inactive."
             });
 
+        var processCheck = await EnsureWarehouseSupportsReplenishmentAsync(
+            dto.WarehouseId);
+
+        if (processCheck != null)
+            return processCheck;
+
         var taskNumber = dto.TaskNumber?.Trim();
 
         if (string.IsNullOrWhiteSpace(taskNumber))
@@ -475,6 +503,12 @@ public class ReplenishmentTasksController : ControllerBase
             {
                 message = "Replenishment task not found."
             });
+
+        var processCheck = await EnsureWarehouseSupportsReplenishmentAsync(
+            task.WarehouseId);
+
+        if (processCheck != null)
+            return processCheck;
 
         if (task.Status != "DRAFT")
             return BadRequest(new
@@ -616,6 +650,12 @@ public class ReplenishmentTasksController : ControllerBase
                 message = "Replenishment task not found."
             });
 
+        var processCheck = await EnsureWarehouseSupportsReplenishmentAsync(
+            task.WarehouseId);
+
+        if (processCheck != null)
+            return processCheck;
+
         if (task.AssignedTo != userId)
             return Forbid();
 
@@ -700,6 +740,12 @@ public class ReplenishmentTasksController : ControllerBase
 
             var task = await _context.ReplenishmentTasks
                 .FirstAsync(t => t.ReplenishmentTaskId == id);
+
+            var processCheck = await EnsureWarehouseSupportsReplenishmentAsync(
+                task.WarehouseId);
+
+            if (processCheck != null)
+                return processCheck;
 
             if (task.AssignedTo != userId)
                 return Forbid();
@@ -1011,6 +1057,12 @@ public class ReplenishmentTasksController : ControllerBase
 
         var task = await _context.ReplenishmentTasks
             .FirstAsync(t => t.ReplenishmentTaskId == id);
+
+        var processCheck = await EnsureWarehouseSupportsReplenishmentAsync(
+            task.WarehouseId);
+
+        if (processCheck != null)
+            return processCheck;
 
         if (task.AssignedTo != userId)
             return Forbid();
