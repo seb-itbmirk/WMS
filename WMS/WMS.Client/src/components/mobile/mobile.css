@@ -1,0 +1,334 @@
+
+/* =========================================
+   CORE WMS - MOBILE DASHBOARD
+========================================= */
+
+.mobile-dashboard {
+    --mobile-primary: #276749;
+    --mobile-primary-dark: #1e5038;
+    --mobile-text: #26382d;
+    --mobile-muted: #819087;
+    --mobile-border: #e5ece7;
+    --mobile-background: #f5f8f6;
+
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    box-sizing: border-box;
+    padding: 24px 18px 30px;
+    background: var(--mobile-background);
+    color: var(--mobile-text);
+    font-family: inherit;
+}
+
+/* HEADER */
+
+.mobile-dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 15px;
+}
+
+.mobile-dashboard-header h1 {
+    margin: 7px 0 5px;
+    color: var(--mobile-text);
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -0.7px;
+}
+
+.mobile-dashboard-header p {
+    margin: 0;
+    color: var(--mobile-muted);
+    font-size: 12px;
+}
+
+.mobile-eyebrow {
+    display: block;
+    color: var(--mobile-primary);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+}
+
+.mobile-logout-button {
+    flex-shrink: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--mobile-border);
+    border-radius: 8px;
+    background: #ffffff;
+    color: #65746a;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.mobile-logout-button:hover {
+    border-color: #c9d9ce;
+    color: var(--mobile-primary);
+    background: #f0f7f2;
+}
+
+/* WAREHOUSE CARD */
+
+.mobile-warehouse-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 17px;
+    border: 1px solid #d9e9dd;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #eaf5ed, #f8fbf8);
+}
+
+.mobile-warehouse-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 43px;
+    height: 43px;
+    border-radius: 11px;
+    background: var(--mobile-primary);
+    color: #ffffff;
+    font-size: 21px;
+}
+
+.mobile-warehouse-card div:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.mobile-warehouse-card span {
+    color: #6c8a75;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+}
+
+.mobile-warehouse-card strong {
+    color: var(--mobile-primary-dark);
+    font-size: 14px;
+    font-weight: 800;
+}
+
+/* SECTIONS */
+
+.mobile-section {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    min-width: 0;
+}
+
+.mobile-section-heading h2 {
+    margin: 5px 0 0;
+    color: var(--mobile-text);
+    font-size: 17px;
+    font-weight: 800;
+}
+
+/* QUICK ACCESS */
+
+.mobile-shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+}
+
+.mobile-shortcut-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 125px;
+    padding: 15px;
+    border: 1px solid var(--mobile-border);
+    border-radius: 12px;
+    background: #ffffff;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.mobile-shortcut-card:active {
+    transform: scale(0.98);
+}
+
+.mobile-shortcut-card:hover {
+    border-color: #a9c9b2;
+}
+
+.mobile-shortcut-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: #edf6ef;
+    color: var(--mobile-primary);
+    font-size: 19px;
+}
+
+.mobile-shortcut-card strong {
+    color: var(--mobile-text);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.mobile-shortcut-card > span:last-child {
+    color: var(--mobile-primary);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+/* OPERATION GROUPS */
+
+.mobile-operation-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 19px;
+}
+
+.mobile-operation-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.mobile-operation-group h3 {
+    margin: 0;
+    color: #839087;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.mobile-operation-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mobile-operation-list button {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    width: 100%;
+    min-height: 55px;
+    padding: 12px 14px;
+    border: 1px solid var(--mobile-border);
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--mobile-text);
+    text-align: left;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.mobile-operation-list button:hover {
+    border-color: #a9c9b2;
+    background: #f8fcf9;
+}
+
+.mobile-operation-list button:active {
+    background: #edf6ef;
+}
+
+.mobile-operation-list button > span:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: #edf6ef;
+    color: var(--mobile-primary);
+    font-size: 15px;
+}
+
+.mobile-operation-list button strong {
+    flex: 1;
+    min-width: 0;
+    color: #34483b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.mobile-operation-arrow {
+    color: #9aaa9f;
+    font-size: 16px;
+}
+
+/* EMPTY STATE */
+
+.mobile-empty-state {
+    padding: 25px 17px;
+    border: 1px dashed #d5e1d8;
+    border-radius: 11px;
+    background: #ffffff;
+    color: var(--mobile-muted);
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: center;
+}
+
+/* FOOTER */
+
+.mobile-dashboard-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding-top: 17px;
+    border-top: 1px solid var(--mobile-border);
+}
+
+.mobile-dashboard-footer span:first-child {
+    color: var(--mobile-primary);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+}
+
+.mobile-dashboard-footer span:last-child {
+    color: #a0aaa3;
+    font-size: 9px;
+}
+
+/* RESPONSIVE */
+
+@media (min-width: 600px) {
+    .mobile-dashboard {
+        max-width: 700px;
+        margin: 0 auto;
+        padding: 30px 25px;
+    }
+
+    .mobile-shortcut-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 360px) {
+    .mobile-dashboard {
+        padding: 20px 13px;
+    }
+
+    .mobile-dashboard-header h1 {
+        font-size: 22px;
+    }
+
+    .mobile-shortcut-card {
+        padding: 12px;
+    }
+}

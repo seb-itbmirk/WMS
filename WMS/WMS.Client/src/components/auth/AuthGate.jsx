@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
-import App from '../../../App'
-import api from '../../../services/api'
+import App from '../../App'
+import api from '../../services/api'
 import LoginPage from '../../../pages/desktop/Authentication/LoginPage'
 
 const TOKEN_KEY = 'wms_access_token'

@@ -3,42 +3,43 @@ import { useEffect, useState } from 'react'
 import api from './services/api'
 import './App.css'
 import useWmsData from './hooks/useWmsData'
-import ManagementModal from './components/desktop/modals/ManagementModal'
+import ManagementModal from './components/modals/ManagementModal'
 
 import useDashboardSummary from './hooks/useDashboardSummary'
-import Dashboard from './components/desktop/dashboard/Dashboard'
-import MainLayout from './components/desktop/layout/MainLayout'
-import navigation from './components/desktop/layout/navigation'
+import Dashboard from './components/dashboard/Dashboard'
+import MainLayout from './components/layout/MainLayout'
+import navigation from './components/layout/navigation'
 import { canAccessPage } from './utils/accessControl'
-import SalesOrdersPage from './pages/desktop/SalesOrders/SalesOrders'
+import MobileDashboard from './components/mobile/MobileDashboard'
 
-import DeliveryTrackingPage from './pages/desktop/DeliveryTracking/DeliveryTracking'
-import DispatchesPage from './pages/desktop/Dispatches/Dispatches'
-import PackingPage from './pages/desktop/Packing/Packing'
-import PickingPage from './pages/desktop/Picking/Picking'
-import OrderAllocationPage from './pages/desktop/OrderAllocation/OrderAllocation'
-import ManagementPage from './pages/desktop/Warehouses/ManagementPage'
-import ProductionOrdersPage from './pages/desktop/ProductionOrders/ProductionOrders'
-import StockTransfersPage from './pages/desktop/StockTransfers/StockTransfers'
-import StorageLocationsPage from './pages/desktop/StorageLocations/StorageLocations'
-import ItemsPage from './pages/desktop/Items/Items'
-import InventoryOverviewPage from './pages/desktop/InventoryOverview/InventoryOverview'
-import BillOfMaterialsPage from './pages/desktop/BillOfMaterials/BillOfMaterials'
-import PurchaseOrdersPage from './pages/desktop/PurchaseOrders/PurchaseOrders'
-import QualityInspections from './pages/desktop/QualityInspections/QualityInspections'
-import StockAdjustmentsPage from './pages/desktop/StockAdjustments/StockAdjustments'
-import GoodsReceiptsPage from './pages/desktop/GoodsReceipts/GoodsReceipts'
-import PutawayTasksPage from './pages/desktop/PutawayTasks/PutawayTasks'
-import StockCountsPage from './pages/desktop/StockCounts/StockCounts'
-import CustomersPage from './pages/desktop/Customers/Customers'
-import ReportsPage from './pages/desktop/Reports/Reports'
-import ReplenishmentPage from './pages/desktop/Replenishment/Replenishment'
-import SuppliersPage from './pages/desktop/Suppliers/Suppliers'
-import UnitsOfMeasurePage from './pages/desktop/UnitsOfMeasure/UnitsOfMeasure'
-import QualityParametersPage from './pages/desktop/QualityParameters/QualityParameters'
-import UsersPage from './pages/desktop/Users/UsersPage'
-import UsersListPage from './pages/desktop/Users/UsersListPage'
-import ProductionReportsPage from './pages/desktop/Production/ProductionReportsPage'
+import SalesOrdersPage from './pages/SalesOrders/SalesOrders'
+import DeliveryTrackingPage from './pages/DeliveryTracking/DeliveryTracking'
+import DispatchesPage from './pages/Dispatches/Dispatches'
+import PackingPage from './pages/Packing/Packing'
+import PickingPage from './pages/Picking/Picking'
+import OrderAllocationPage from './pages/OrderAllocation/OrderAllocation'
+import ManagementPage from './pages/Warehouses/ManagementPage'
+import ProductionOrdersPage from './pages/ProductionOrders/ProductionOrders'
+import StockTransfersPage from './pages/StockTransfers/StockTransfers'
+import StorageLocationsPage from './pages/StorageLocations/StorageLocations'
+import ItemsPage from './pages/Items/Items'
+import InventoryOverviewPage from './pages/InventoryOverview/InventoryOverview'
+import BillOfMaterialsPage from './pages/BillOfMaterials/BillOfMaterials'
+import PurchaseOrdersPage from './pages/PurchaseOrders/PurchaseOrders'
+import QualityInspections from './pages/QualityInspections/QualityInspections'
+import StockAdjustmentsPage from './pages/StockAdjustments/StockAdjustments'
+import GoodsReceiptsPage from './pages/GoodsReceipts/GoodsReceipts'
+import PutawayTasksPage from './pages/PutawayTasks/PutawayTasks'
+import StockCountsPage from './pages/StockCounts/StockCounts'
+import CustomersPage from './pages/Customers/Customers'
+import ReportsPage from './pages/Reports/Reports'
+import ReplenishmentPage from './pages/Replenishment/Replenishment'
+import SuppliersPage from './pages/Suppliers/Suppliers'
+import UnitsOfMeasurePage from './pages/UnitsOfMeasure/UnitsOfMeasure'
+import QualityParametersPage from './pages/QualityParameters/QualityParameters'
+import UsersPage from './pages/Users/UsersPage'
+import UsersListPage from './pages/Users/UsersListPage'
+import ProductionReportsPage from './pages/Production/ProductionReportsPage'
 
 const availablePages = [
     'Dashboard',
@@ -65,9 +66,7 @@ const availablePages = [
     'Quality Parameters',
     'User Management',
     'User List',
-    'Customers',
     'Sales Orders',
-    'Reports & Analytics',
     'Order Allocation',
     'Picking',
     'Packing',
@@ -77,6 +76,24 @@ const availablePages = [
 
 function App({ currentUser, onLogout }) {
     const [page, setPage] = useState('Dashboard')
+
+    const [isMobile, setIsMobile] = useState(
+        () => window.matchMedia('(max-width: 768px)').matches
+    )
+
+    useEffect(() => {
+        const mediaQuery = window.matchMedia('(max-width: 768px)')
+
+        const handleViewportChange = event => {
+            setIsMobile(event.matches)
+        }
+
+        mediaQuery.addEventListener('change', handleViewportChange)
+
+        return () => {
+            mediaQuery.removeEventListener('change', handleViewportChange)
+        }
+    }, [])
 
     const {
         dashboardSummary,
@@ -285,25 +302,30 @@ function App({ currentUser, onLogout }) {
 
     // Page navigation and access control.
     const handlePageChange = newPage => {
-        if (!availablePages.includes(newPage)) {
-            console.warn('Unknown page:', newPage)
+        // Map the navigation label to the actual application page.
+        const targetPage = newPage === 'Dispatch'
+            ? 'Dispatches'
+            : newPage
+
+        if (!availablePages.includes(targetPage)) {
+            console.warn('Unknown page:', targetPage)
             return
         }
 
-        if (newPage === 'Dashboard') {
-            setPage(newPage)
+        if (targetPage === 'Dashboard') {
+            setPage(targetPage)
             setMessage('')
             return
         }
 
-        if (!canAccessPage(newPage, currentUser)) {
-            console.warn('Access denied to page:', newPage)
+        if (!canAccessPage(targetPage, currentUser)) {
+            console.warn('Access denied to page:', targetPage)
             setPage('Dashboard')
             setMessage('')
             return
         }
 
-        setPage(newPage)
+        setPage(targetPage)
         setMessage('')
     }
 
@@ -313,6 +335,18 @@ function App({ currentUser, onLogout }) {
         canAccessPage(page, currentUser)
             ? page
             : 'Dashboard'
+
+    // Mobile dashboard
+    if (isMobile && visiblePage === 'Dashboard') {
+        return (
+            <MobileDashboard
+                currentUser={currentUser}
+                warehouses={warehouses.filter(w => w.isActive)}
+                setPage={handlePageChange}
+                onLogout={onLogout}
+            />
+        )
+    }
 
     return (
         <>
@@ -351,7 +385,6 @@ function App({ currentUser, onLogout }) {
                         records={warehouses}
                         type="warehouse"
                         loading={loading}
-                        currentUser={currentUser}
                         onAdd={() => openForm('warehouse')}
                         onEdit={record => openForm('warehouse', record)}
                         onDeactivate={id => handleDeactivate('warehouse', id)}
@@ -365,7 +398,6 @@ function App({ currentUser, onLogout }) {
                         records={categories}
                         type="category"
                         loading={loading}
-                        currentUser={currentUser}
                         onAdd={() => openForm('category')}
                         onEdit={record => openForm('category', record)}
                         onDeactivate={id => handleDeactivate('category', id)}
