@@ -131,7 +131,7 @@ namespace WMS.API.Controllers
                     message = "Quality inspection not found."
                 });
             }
-
+             
             return Ok(inspection);
         }
 

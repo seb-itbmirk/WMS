@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import App from '../../App'
 import api from '../../services/api'
-import LoginPage from '../../../pages/desktop/Authentication/LoginPage'
+import LoginPage from '../../pages/Authentication/LoginPage'
 
 const TOKEN_KEY = 'wms_access_token'
 const USER_KEY = 'wms_user'
@@ -30,7 +30,6 @@ function AuthGate() {
         return response.data
     }, [])
 
-    // Restore the session when the application starts.
     useEffect(() => {
         let active = true
 
@@ -68,7 +67,6 @@ function AuthGate() {
         }
     }, [])
 
-    // Called by LoginPage after successful credential validation.
     const handleLogin = async (loginResponse) => {
         const token =
             loginResponse?.accessToken ??
@@ -84,13 +82,13 @@ function AuthGate() {
             await loadCurrentUser()
         } catch (error) {
             clearSession()
+
             throw new Error(
                 'Login succeeded, but the user profile could not be loaded. Please try again.'
             )
         }
     }
 
-    // End the current session.
     const handleLogout = () => {
         clearSession()
     }
