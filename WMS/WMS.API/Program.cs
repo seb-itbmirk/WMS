@@ -23,6 +23,7 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<InventoryPostingService>();
+builder.Services.AddScoped<WarehouseProcessService>();
 
 // =========================================
 // POSTGRESQL DATABASE

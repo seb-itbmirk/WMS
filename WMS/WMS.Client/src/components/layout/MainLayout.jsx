@@ -8,6 +8,7 @@ function MainLayout({
     apiError,
     loading,
     currentUser,
+    warehouses,
     onLogout,
     children
 }) {
@@ -20,6 +21,7 @@ function MainLayout({
                     apiError={apiError}
                     loading={loading}
                     currentUser={currentUser}
+                    warehouses={warehouses}
                 />
             </div>
 

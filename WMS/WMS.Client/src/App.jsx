@@ -355,9 +355,9 @@ function App({ currentUser, onLogout }) {
                 apiError={apiError}
                 loading={loading}
                 currentUser={currentUser}
+                warehouses={warehouses}
                 onLogout={onLogout}
             >
-
                 {visiblePage === 'Dashboard' && (
                     <Dashboard
                         currentUser={currentUser}

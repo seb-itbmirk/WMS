@@ -75,6 +75,38 @@ public class WarehousesController : ControllerBase
     }
 
 
+    private static WarehouseResponseDto MapWarehouse(Warehouse warehouse)
+    {
+        return new WarehouseResponseDto
+        {
+            WarehouseId = warehouse.WarehouseId,
+            WarehouseCode = warehouse.WarehouseCode,
+            WarehouseName = warehouse.WarehouseName,
+            City = warehouse.City,
+            Address = warehouse.Address,
+            IsActive = warehouse.IsActive,
+
+            WarehouseProcessAssignments =
+                warehouse.WarehouseProcessAssignments
+                    .Select(a => new WarehouseProcessAssignmentResponseDto
+                    {
+                        WarehouseId = a.WarehouseId,
+                        ProcessId = a.ProcessId,
+
+                        Process = a.Process == null
+                            ? null
+                            : new WarehouseProcessResponseDto
+                            {
+                                ProcessId = a.Process.ProcessId,
+                                ProcessCode = a.Process.ProcessCode,
+                                ProcessName = a.Process.ProcessName,
+                                Description = a.Process.Description
+                            }
+                    })
+                    .ToList()
+        };
+    }
+
     // GET: api/warehouses/processes
     [HttpGet("processes")]
     [Authorize(Policy = "Permission:warehouses.view")]
@@ -118,6 +150,7 @@ public class WarehousesController : ControllerBase
                 .SelectMany(u => u.Warehouses);
         }
 
+
         var warehouses = await query
             .AsNoTracking()
             .Include(w => w.WarehouseProcessAssignments)
@@ -125,7 +158,8 @@ public class WarehousesController : ControllerBase
             .OrderBy(w => w.WarehouseCode)
             .ToListAsync();
 
-        return Ok(warehouses);
+        return Ok(warehouses.Select(MapWarehouse).ToList());
+
     }
 
     // GET: api/warehouses/1
@@ -158,7 +192,7 @@ public class WarehousesController : ControllerBase
             });
         }
 
-        return Ok(warehouse);
+        return Ok(MapWarehouse(warehouse));
     }
 
     // POST: api/warehouses
@@ -257,8 +291,13 @@ public class WarehousesController : ControllerBase
                 message = "Unable to create warehouse. The warehouse code may already exist."
             });
         }
+        var createdWarehouse = await _context.Warehouses
+            .AsNoTracking()
+            .Include(w => w.WarehouseProcessAssignments)
+                .ThenInclude(a => a.Process)
+            .FirstAsync(w => w.WarehouseId == warehouse.WarehouseId);
 
-        return StatusCode(201, warehouse);
+        return StatusCode(201, MapWarehouse(createdWarehouse));
     }
 
     // PUT: api/warehouses/1
@@ -363,8 +402,13 @@ public class WarehousesController : ControllerBase
                 message = "Unable to update warehouse."
             });
         }
+        var updatedWarehouse = await _context.Warehouses
+            .AsNoTracking()
+            .Include(w => w.WarehouseProcessAssignments)
+                .ThenInclude(a => a.Process)
+            .FirstAsync(w => w.WarehouseId == warehouse.WarehouseId);
 
-        return Ok(warehouse);
+        return Ok(MapWarehouse(updatedWarehouse));
     }
 
     // GET: api/warehouses/assignable

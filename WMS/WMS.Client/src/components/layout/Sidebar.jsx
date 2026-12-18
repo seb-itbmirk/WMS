@@ -1,33 +1,53 @@
+
 import { useState } from 'react'
 import navigation from './navigation'
-import { canAccessPage, isSuperAdmin } from '../../utils/accessControl'
+import {
+    canAccessPage,
+    isSuperAdmin
+} from '../../utils/accessControl'
+
+import {
+    getEnabledWarehouseProcessCodes,
+    canAccessWarehouseProcess
+} from '../../utils/warehouseProcessAccess'
 
 function Sidebar({
     page,
     setPage,
     apiError,
     loading,
-    currentUser
+    currentUser,
+    warehouses = []
 }) {
     const superAdmin = isSuperAdmin(currentUser)
 
-    // Filter navigation items according to the logged-in user.
+    const enabledProcessCodes =
+        getEnabledWarehouseProcessCodes(warehouses)
+
     const visibleNavigation = navigation
         .map(group => ({
             ...group,
-            links: group.links.filter(link =>
-                superAdmin || canAccessPage(link.name, currentUser)
-            )
+            links: group.links.filter(link => {
+                const hasPermission =
+                    superAdmin || canAccessPage(link.name, currentUser)
+
+                const hasProcess =
+                    canAccessWarehouseProcess(
+                        link.name,
+                        enabledProcessCodes
+                    )
+
+                return hasPermission && hasProcess
+            })
         }))
-                .filter(group =>
-            group.links.length > 0 || group.heading === 'OUTBOUND'
-        )
+        .filter(group => group.links.length > 0)
+
     const [expandedGroups, setExpandedGroups] = useState(() => {
         const initialState = {}
 
-        visibleNavigation.forEach(group => {
-            initialState[group.heading] = superAdmin ||
-                group.links.some(link => link.name === page)
+        navigation.forEach(group => {
+            initialState[group.heading] =
+                superAdmin || group.links.some(link => link.name === page)
         })
 
         return initialState
