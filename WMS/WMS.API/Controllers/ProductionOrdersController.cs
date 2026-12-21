@@ -1,10 +1,10 @@
-﻿
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.ProductionOrders;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -13,21 +13,14 @@ namespace WMS.API.Controllers
     public class ProductionOrdersController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        private async Task<bool> WarehouseSupportsProcessAsync(
-            long warehouseId,
-            string processCode)
-        {
-            return await _context.WarehouseProcessAssignments
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.ProcessCode == processCode &&
-                    a.Process.IsActive);
-        }
-
-        public ProductionOrdersController(WmsDbContext context)
+        public ProductionOrdersController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
+            _warehouseProcessService = warehouseProcessService;
         }
 
         // GET: api/production-orders
@@ -611,7 +604,9 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(dto.WarehouseId, "PRODUCTION"))
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    dto.WarehouseId,
+                    "PRODUCTION"))
             {
                 return BadRequest(new
                 {

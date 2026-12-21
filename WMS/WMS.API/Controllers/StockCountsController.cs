@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +5,7 @@ using System.Security.Claims;
 using WMS.API.Data;
 using WMS.API.DTOs.StockCounts;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -14,22 +14,14 @@ namespace WMS.API.Controllers
     public class StockCountsController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        public StockCountsController(WmsDbContext context)
+        public StockCountsController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
-        }
-
-        // Checks whether the warehouse has the requested process enabled.
-        private async Task<bool> WarehouseSupportsProcessAsync(
-            long warehouseId,
-            string processCode)
-        {
-            return await _context.WarehouseProcessAssignments
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.ProcessCode == processCode &&
-                    a.Process.IsActive);
+            _warehouseProcessService = warehouseProcessService;
         }
 
         // Gets the authenticated user's ID from the JWT.
@@ -196,7 +188,7 @@ namespace WMS.API.Controllers
             if (!await HasWarehouseAccessAsync(dto.WarehouseId))
                 return Forbid();
 
-            if (!await WarehouseSupportsProcessAsync(
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     dto.WarehouseId,
                     "STOCK_COUNT"))
             {
@@ -283,7 +275,7 @@ namespace WMS.API.Controllers
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         count.WarehouseId,
                         "STOCK_COUNT"))
                 {
@@ -420,7 +412,7 @@ namespace WMS.API.Controllers
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         count.WarehouseId,
                         "STOCK_COUNT"))
                 {
@@ -499,7 +491,7 @@ namespace WMS.API.Controllers
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         count.WarehouseId,
                         "STOCK_COUNT"))
                 {
@@ -596,7 +588,7 @@ namespace WMS.API.Controllers
                 if (!await HasWarehouseAccessAsync(count.WarehouseId))
                     return NotFound("Stock count not found.");
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         count.WarehouseId,
                         "STOCK_COUNT"))
                 {

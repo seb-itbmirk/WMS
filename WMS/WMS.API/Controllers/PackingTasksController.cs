@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.PackingTasks;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -14,13 +15,16 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
         private readonly ILogger<PackingTasksController> _logger;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
         public PackingTasksController(
             WmsDbContext context,
-            ILogger<PackingTasksController> logger)
+            ILogger<PackingTasksController> logger,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
             _logger = logger;
+            _warehouseProcessService = warehouseProcessService;
         }
 
         // GET: api/packing-tasks
@@ -90,10 +94,11 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         pickingTask.SalesOrder.WarehouseId, "PACKING"))
                 {
                     await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Packing is not enabled for the picking task's warehouse."
@@ -291,7 +296,7 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     task.PickingTask.SalesOrder.WarehouseId, "PACKING"))
             {
                 return BadRequest(new
@@ -350,10 +355,11 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         task.PickingTask.SalesOrder.WarehouseId, "PACKING"))
                 {
                     await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Packing is not enabled for the picking task's warehouse."
@@ -475,15 +481,6 @@ namespace WMS.API.Controllers
                     message = "An error occurred while confirming the packed quantity."
                 });
             }
-        }
-
-        private Task<bool> WarehouseSupportsProcessAsync(long warehouseId, string processCode)
-        {
-            return _context.WarehouseProcessAssignments
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.ProcessCode == processCode &&
-                    a.Process.IsActive);
         }
 
         private IQueryable<PackingTask> GetPackingTaskQuery()

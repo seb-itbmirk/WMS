@@ -1,11 +1,11 @@
-﻿
-using System.Data;
+﻿using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.QualityInspections;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -14,27 +14,20 @@ namespace WMS.API.Controllers
     public class QualityInspectionsController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        public QualityInspectionsController(WmsDbContext context)
+        public QualityInspectionsController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
-        }
-
-        private async Task<bool> WarehouseSupportsProcessAsync(
-            long warehouseId,
-            string processCode)
-        {
-            return await _context.WarehouseProcessAssignments
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.ProcessCode == processCode &&
-                    a.Process.IsActive);
+            _warehouseProcessService = warehouseProcessService;
         }
 
         private async Task<long?> GetInspectionWarehouseIdAsync(
             long? receiptId,
             long? productionOrderId)
-        { 
+        {
             if (receiptId.HasValue)
             {
                 return await _context.GoodsReceipts
@@ -131,7 +124,7 @@ namespace WMS.API.Controllers
                     message = "Quality inspection not found."
                 });
             }
-             
+
             return Ok(inspection);
         }
 
@@ -258,7 +251,7 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                 warehouseId.Value,
                 "QUALITY_INSPECTION"))
             {
@@ -368,7 +361,7 @@ namespace WMS.API.Controllers
                 inspection.ProductionOrderId);
 
             if (!warehouseId.HasValue ||
-                !await WarehouseSupportsProcessAsync(
+                !await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     warehouseId.Value,
                     "QUALITY_INSPECTION"))
             {
@@ -513,7 +506,7 @@ namespace WMS.API.Controllers
                     inspection.ProductionOrderId);
 
                 if (!warehouseId.HasValue ||
-                    !await WarehouseSupportsProcessAsync(
+                    !await _warehouseProcessService.WarehouseSupportsProcessAsync(
                         warehouseId.Value,
                         "QUALITY_INSPECTION"))
                 {

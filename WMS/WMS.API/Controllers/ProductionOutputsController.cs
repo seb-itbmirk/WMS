@@ -1,11 +1,13 @@
 ﻿
 using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.ProductionOutputs;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -14,10 +16,23 @@ namespace WMS.API.Controllers
     public class ProductionOutputsController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        public ProductionOutputsController(WmsDbContext context)
+        public ProductionOutputsController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
+            _warehouseProcessService = warehouseProcessService;
+        }
+
+        private long? GetCurrentUserId()
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            return long.TryParse(userIdClaim, out var userId)
+                ? userId
+                : null;
         }
 
         // GET: api/production-outputs
@@ -26,6 +41,7 @@ namespace WMS.API.Controllers
         public async Task<IActionResult> GetAll()
         {
             var outputs = await _context.ProductionOutputs
+                .AsNoTracking()
                 .OrderByDescending(o => o.ProductionDate)
                 .Select(o => new
                 {
@@ -54,6 +70,7 @@ namespace WMS.API.Controllers
         public async Task<IActionResult> GetById(long id)
         {
             var output = await _context.ProductionOutputs
+                .AsNoTracking()
                 .Where(o => o.OutputId == id)
                 .Select(o => new
                 {
@@ -74,10 +91,12 @@ namespace WMS.API.Controllers
                 .FirstOrDefaultAsync();
 
             if (output == null)
+            {
                 return NotFound(new
                 {
                     message = "Production output not found."
                 });
+            }
 
             return Ok(output);
         }
@@ -92,12 +111,15 @@ namespace WMS.API.Controllers
                 .AnyAsync(p => p.ProductionOrderId == productionOrderId);
 
             if (!orderExists)
+            {
                 return NotFound(new
                 {
                     message = "Production order not found."
                 });
+            }
 
             var outputs = await _context.ProductionOutputs
+                .AsNoTracking()
                 .Where(o => o.ProductionOrderId == productionOrderId)
                 .OrderByDescending(o => o.ProductionDate)
                 .Select(o => new
@@ -126,6 +148,16 @@ namespace WMS.API.Controllers
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionOutputDto dto)
         {
+            var currentUserId = GetCurrentUserId();
+
+            if (!currentUserId.HasValue)
+            {
+                return Unauthorized(new
+                {
+                    message = "Unable to identify the authenticated user. Please sign in again."
+                });
+            }
+
             if (dto.ProductionOrderId <= 0 ||
                 dto.ProducedQuantity <= 0 ||
                 dto.UomId <= 0 ||
@@ -162,18 +194,49 @@ namespace WMS.API.Controllers
             try
             {
                 var order = await _context.ProductionOrders
+                    .Include(p => p.Warehouse)
                     .FirstOrDefaultAsync(p =>
                         p.ProductionOrderId == dto.ProductionOrderId);
 
                 if (order == null)
+                {
+                    await transaction.RollbackAsync();
+
                     return NotFound(new
                     {
                         message = "Production order not found."
                     });
+                }
+
+                if (!order.Warehouse.IsActive)
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "The production warehouse is inactive.",
+                        warehouseId = order.WarehouseId
+                    });
+                }
+
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    order.WarehouseId,
+                    "MATERIAL_ISSUING"))
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "Material issuing is not enabled for the production order's warehouse.",
+                        warehouseId = order.WarehouseId
+                    });
+                }
 
                 if (order.ProductionStatus != "RELEASED" &&
                     order.ProductionStatus != "IN_PROGRESS")
                 {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Production order must be RELEASED or IN_PROGRESS."
@@ -185,22 +248,34 @@ namespace WMS.API.Controllers
                         i.ItemId == order.FinishedItemId);
 
                 if (finishedItem == null)
+                {
+                    await transaction.RollbackAsync();
+
                     return NotFound(new
                     {
                         message = "Finished product not found."
                     });
+                }
 
                 if (!finishedItem.IsActive)
+                {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Finished product is inactive."
                     });
+                }
 
                 if (dto.UomId != order.UomId)
+                {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Output UOM must match the production order UOM."
                     });
+                }
 
                 var bin = await _context.StorageBins
                     .Include(b => b.Zone)
@@ -208,31 +283,47 @@ namespace WMS.API.Controllers
                         b.BinId == dto.DestinationBinId);
 
                 if (bin == null)
+                {
+                    await transaction.RollbackAsync();
+
                     return NotFound(new
                     {
                         message = "Destination bin not found."
                     });
+                }
 
                 if (!bin.IsActive)
+                {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Destination bin is inactive."
                     });
+                }
 
                 if (bin.Zone.WarehouseId != order.WarehouseId)
+                {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Destination bin must belong to the production order warehouse."
                     });
+                }
 
                 var uomExists = await _context.UnitsOfMeasures
                     .AnyAsync(u => u.UomId == dto.UomId);
 
                 if (!uomExists)
+                {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Unit of measure not found."
                     });
+                }
 
                 var batchCode = dto.BatchCode.Trim();
 
@@ -240,10 +331,16 @@ namespace WMS.API.Controllers
                     .AnyAsync(l => l.BatchCode == batchCode);
 
                 if (batchExists)
+                {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Batch code already exists."
                     });
+                }
+
+                var now = DateTime.UtcNow;
 
                 // Create finished-goods lot.
                 var finishedLot = new InventoryLot
@@ -251,15 +348,16 @@ namespace WMS.API.Controllers
                     ItemId = order.FinishedItemId,
                     BatchCode = batchCode,
                     ManufactureDate = dto.ManufactureDate ??
-                                      DateOnly.FromDateTime(DateTime.UtcNow),
+                                      DateOnly.FromDateTime(now),
                     ExpiryDate = dto.ExpiryDate,
-                    ReceivedDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                    ReceivedDate = DateOnly.FromDateTime(now),
                     QualityStatus = "PENDING",
                     Notes = "Created from production output.",
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = now
                 };
 
                 _context.InventoryLots.Add(finishedLot);
+
                 await _context.SaveChangesAsync();
 
                 // Create production output record.
@@ -269,7 +367,7 @@ namespace WMS.API.Controllers
                     FinishedLotId = finishedLot.LotId,
                     ProducedQuantity = dto.ProducedQuantity,
                     UomId = dto.UomId,
-                    ProductionDate = dto.ProductionDate ?? DateTime.UtcNow,
+                    ProductionDate = dto.ProductionDate ?? now,
                     QualityStatus = "PENDING"
                 };
 
@@ -278,19 +376,19 @@ namespace WMS.API.Controllers
                 // Create inventory transaction.
                 var inventoryTransaction = new InventoryTransaction
                 {
-                    TransactionNumber =
-                        $"PROD-OUTPUT-{Guid.NewGuid():N}",
+                    TransactionNumber = $"PROD-OUTPUT-{Guid.NewGuid():N}",
                     TransactionType = "PRODUCTION_OUTPUT",
-                    TransactionDate = DateTime.UtcNow,
+                    TransactionDate = now,
                     ReferenceNumber = order.ProductionNumber,
                     Remarks = $"Production output for {order.ProductionNumber}",
                     Status = "POSTED",
-                    CreatedBy = dto.RecordedBy,
-                    PostedBy = dto.RecordedBy,
-                    PostedAt = DateTime.UtcNow
+                    CreatedBy = currentUserId.Value,
+                    PostedBy = currentUserId.Value,
+                    PostedAt = now
                 };
 
                 _context.InventoryTransactions.Add(inventoryTransaction);
+
                 await _context.SaveChangesAsync();
 
                 // Create inventory transaction line.
@@ -307,7 +405,7 @@ namespace WMS.API.Controllers
 
                 _context.InventoryTransactionLines.Add(transactionLine);
 
-                // Create or update inventory balance.
+                // Create or update inventory balance in quarantine.
                 var balance = await _context.InventoryBalances
                     .FirstOrDefaultAsync(b =>
                         b.LotId == finishedLot.LotId &&
@@ -323,7 +421,7 @@ namespace WMS.API.Controllers
                         StockStatus = "QUARANTINE",
                         QuantityOnHand = dto.ProducedQuantity,
                         QuantityReserved = 0,
-                        UpdatedAt = DateTime.UtcNow
+                        UpdatedAt = now
                     };
 
                     _context.InventoryBalances.Add(balance);
@@ -331,7 +429,7 @@ namespace WMS.API.Controllers
                 else
                 {
                     balance.QuantityOnHand += dto.ProducedQuantity;
-                    balance.UpdatedAt = DateTime.UtcNow;
+                    balance.UpdatedAt = now;
                 }
 
                 // Update production order status.

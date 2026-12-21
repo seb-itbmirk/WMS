@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.PickingTasks;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers;
 
@@ -18,13 +19,16 @@ public class PickingTasksController : ControllerBase
 
     private readonly WmsDbContext _context;
     private readonly ILogger<PickingTasksController> _logger;
+    private readonly WarehouseProcessService _warehouseProcessService;
 
     public PickingTasksController(
         WmsDbContext context,
-        ILogger<PickingTasksController> logger)
+        ILogger<PickingTasksController> logger,
+        WarehouseProcessService warehouseProcessService)
     {
         _context = context;
         _logger = logger;
+        _warehouseProcessService = warehouseProcessService;
     }
 
     // GET: api/picking-tasks
@@ -139,9 +143,11 @@ public class PickingTasksController : ControllerBase
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(order.WarehouseId, "PICKING"))
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    order.WarehouseId, "PICKING"))
             {
                 await transaction.RollbackAsync();
+
                 return BadRequest(new
                 {
                     message = "Picking is not enabled for the sales order's warehouse."
@@ -388,9 +394,11 @@ public class PickingTasksController : ControllerBase
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(task.SalesOrder.WarehouseId, "PICKING"))
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    task.SalesOrder.WarehouseId, "PICKING"))
             {
                 await transaction.RollbackAsync();
+
                 return BadRequest(new
                 {
                     message = "Picking is not enabled for the sales order's warehouse."
@@ -501,9 +509,11 @@ public class PickingTasksController : ControllerBase
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(task.SalesOrder.WarehouseId, "PICKING"))
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    task.SalesOrder.WarehouseId, "PICKING"))
             {
                 await transaction.RollbackAsync();
+
                 return BadRequest(new
                 {
                     message = "Picking is not enabled for the sales order's warehouse."
@@ -523,7 +533,7 @@ public class PickingTasksController : ControllerBase
 
             var line = await _context.PickingTaskLines
                 .Include(l => l.Reservation)
-                                   .ThenInclude(r => r.Lot)
+                    .ThenInclude(r => r.Lot)
                 .FirstOrDefaultAsync(l =>
                     l.PickingTaskLineId == lineId &&
                     l.PickingTaskId == id);
@@ -647,15 +657,6 @@ public class PickingTasksController : ControllerBase
                 message = "An error occurred while confirming the picked quantity."
             });
         }
-    }
-
-    private Task<bool> WarehouseSupportsProcessAsync(long warehouseId, string processCode)
-    {
-        return _context.WarehouseProcessAssignments
-            .AnyAsync(a =>
-                a.WarehouseId == warehouseId &&
-                a.Process.ProcessCode == processCode &&
-                a.Process.IsActive);
     }
 
     private long? GetCurrentUserId()

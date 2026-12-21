@@ -55,10 +55,20 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                // Check whether production output exists.
+                // Validate production output.
                 var outputs = await _context.ProductionOutputs
                     .Where(o => o.ProductionOrderId == productionOrderId)
                     .ToListAsync();
+
+                if (!outputs.Any())
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "Production output must be recorded before completing the order."
+                    });
+                }
 
                 if (outputs.Any(o => o.ProducedQuantity <= 0))
                 {
@@ -78,12 +88,12 @@ namespace WMS.API.Controllers
 
                     return BadRequest(new
                     {
-                        message = "Production output must be recorded before completing the order."
+                        message = "Production output must be greater than zero."
                     });
                 }
 
-                // Check every material requirement.
-                var materialIssues = new List<object>();
+                // Validate material consumption and waste.
+                var unaccountedMaterials = new List<object>();
 
                 foreach (var requirement in order.ProductionMaterialRequirements)
                 {
@@ -91,13 +101,13 @@ namespace WMS.API.Controllers
                         .Where(c =>
                             c.ProductionOrderId == productionOrderId &&
                             c.Lot.ItemId == requirement.ItemId)
-                        .SumAsync(c => (decimal?)c.ConsumedQuantity) ?? 0;
+                        .SumAsync(c => (decimal?)c.ConsumedQuantity) ?? 0m;
 
                     var wasted = await _context.ProductionWastes
                         .Where(w =>
                             w.ProductionOrderId == productionOrderId &&
                             w.Lot.ItemId == requirement.ItemId)
-                        .SumAsync(w => (decimal?)w.WastedQuantity) ?? 0;
+                        .SumAsync(w => (decimal?)w.WastedQuantity) ?? 0m;
 
                     if (consumed < 0 || wasted < 0)
                     {
@@ -112,7 +122,22 @@ namespace WMS.API.Controllers
                         });
                     }
 
+                    if (requirement.IssuedQuantity < 0 ||
+                        requirement.ReservedQuantity < 0)
+                    {
+                        await transaction.RollbackAsync();
+
+                        return BadRequest(new
+                        {
+                            message = "Issued and reserved quantities cannot be negative.",
+                            itemId = requirement.ItemId,
+                            issuedQuantity = requirement.IssuedQuantity,
+                            reservedQuantity = requirement.ReservedQuantity
+                        });
+                    }
+
                     var accountedQuantity = consumed + wasted;
+
                     var remainingQuantity =
                         requirement.IssuedQuantity - accountedQuantity;
 
@@ -126,13 +151,14 @@ namespace WMS.API.Controllers
                             itemId = requirement.ItemId,
                             issuedQuantity = requirement.IssuedQuantity,
                             consumedQuantity = consumed,
-                            wastedQuantity = wasted
+                            wastedQuantity = wasted,
+                            accountedQuantity
                         });
                     }
 
                     if (remainingQuantity > 0)
                     {
-                        materialIssues.Add(new
+                        unaccountedMaterials.Add(new
                         {
                             itemId = requirement.ItemId,
                             issuedQuantity = requirement.IssuedQuantity,
@@ -143,27 +169,42 @@ namespace WMS.API.Controllers
                     }
                 }
 
-                if (materialIssues.Count > 0)
+                if (unaccountedMaterials.Count > 0)
                 {
                     await transaction.RollbackAsync();
 
                     return BadRequest(new
                     {
                         message = "Production cannot be completed because some issued materials have not been fully accounted for. Record their consumption or waste first.",
-                        unaccountedMaterials = materialIssues
+                        unaccountedMaterials
                     });
                 }
 
-                // Release any remaining active reservations.
+                // Load active reservations, including Lot because the
+                // requirement recalculation below uses reservation.Lot.ItemId.
                 var activeReservations = await _context.InventoryReservations
+                    .Include(r => r.Lot)
                     .Where(r =>
                         r.ReferenceType == "PRODUCTION_ORDER" &&
                         r.ReferenceId == productionOrderId &&
                         r.Status == "ACTIVE")
                     .ToListAsync();
 
+                // Release remaining active inventory reservations.
                 foreach (var reservation in activeReservations)
                 {
+                    if (reservation.ReservedQuantity <= 0)
+                    {
+                        await transaction.RollbackAsync();
+
+                        return BadRequest(new
+                        {
+                            message = "An active reservation has an invalid reserved quantity.",
+                            reservationId = reservation.ReservationId,
+                            reservedQuantity = reservation.ReservedQuantity
+                        });
+                    }
+
                     var balance = await _context.InventoryBalances
                         .FirstOrDefaultAsync(b =>
                             b.LotId == reservation.LotId &&
@@ -183,8 +224,7 @@ namespace WMS.API.Controllers
                         });
                     }
 
-                    if (reservation.ReservedQuantity < 0 ||
-                        balance.QuantityReserved < reservation.ReservedQuantity)
+                    if (balance.QuantityReserved < reservation.ReservedQuantity)
                     {
                         await transaction.RollbackAsync();
 
@@ -205,11 +245,10 @@ namespace WMS.API.Controllers
                     reservation.Status = "RELEASED";
                 }
 
-                // Update the reserved quantity on each material requirement.
+                // Update reserved quantities on material requirements.
                 foreach (var requirement in order.ProductionMaterialRequirements)
                 {
                     var releasedQuantity = activeReservations
-                        .Where(r => r.LotId > 0)
                         .Where(r => r.Lot.ItemId == requirement.ItemId)
                         .Sum(r => r.ReservedQuantity);
 

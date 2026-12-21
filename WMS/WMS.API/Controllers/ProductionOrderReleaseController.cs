@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -12,10 +13,14 @@ namespace WMS.API.Controllers
     public class ProductionOrderReleaseController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        public ProductionOrderReleaseController(WmsDbContext context)
+        public ProductionOrderReleaseController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
+            _warehouseProcessService = warehouseProcessService;
         }
 
         // POST: api/production-orders/1/release
@@ -30,8 +35,10 @@ namespace WMS.API.Controllers
             try
             {
                 var order = await _context.ProductionOrders
+                    .Include(p => p.Warehouse)
                     .Include(p => p.ProductionMaterialRequirements)
-                    .FirstOrDefaultAsync(p => p.ProductionOrderId == id);
+                    .FirstOrDefaultAsync(p =>
+                        p.ProductionOrderId == id);
 
                 if (order == null)
                 {
@@ -40,6 +47,32 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Production order not found."
+                    });
+                }
+
+                if (!order.Warehouse.IsActive)
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "The production warehouse is inactive.",
+                        warehouseId = order.WarehouseId,
+                        warehouseCode = order.Warehouse.WarehouseCode
+                    });
+                }
+
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    order.WarehouseId,
+                    "MATERIAL_ISSUING"))
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "Material issuing is not enabled for the production order's warehouse.",
+                        warehouseId = order.WarehouseId,
+                        warehouseCode = order.Warehouse.WarehouseCode
                     });
                 }
 
@@ -136,13 +169,9 @@ namespace WMS.API.Controllers
                     message = "Production order released successfully.",
                     order.ProductionOrderId,
                     order.ProductionNumber,
-                    order.ProductionStatus
+                    order.ProductionStatus,
+                    order.WarehouseId
                 });
-            }
-            catch (DbUpdateException)
-            {
-                await transaction.RollbackAsync();
-                throw;
             }
             catch
             {

@@ -1,11 +1,13 @@
 ﻿
 using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.ProductionMaterialIssues;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -15,24 +17,26 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
         private readonly ILogger<ProductionMaterialIssuesController> _logger;
-
-        private async Task<bool> WarehouseSupportsProcessAsync(
-            long warehouseId,
-            string processCode)
-        {
-            return await _context.WarehouseProcessAssignments
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.ProcessCode == processCode &&
-                    a.Process.IsActive);
-        }
+        private readonly WarehouseProcessService _warehouseProcessService;
 
         public ProductionMaterialIssuesController(
             WmsDbContext context,
-            ILogger<ProductionMaterialIssuesController> logger)
+            ILogger<ProductionMaterialIssuesController> logger,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
             _logger = logger;
+            _warehouseProcessService = warehouseProcessService;
+        }
+
+        private long? GetCurrentUserId()
+        {
+            var userIdClaim = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            return long.TryParse(userIdClaim, out var userId)
+                ? userId
+                : null;
         }
 
         private sealed class ReservationAllocation
@@ -143,7 +147,9 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (!await WarehouseSupportsProcessAsync(order.WarehouseId, "MATERIAL_ISSUING"))
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    order.WarehouseId,
+                    "MATERIAL_ISSUING"))
                 {
                     return BadRequest(new
                     {
@@ -302,6 +308,17 @@ namespace WMS.API.Controllers
                     })
                     .ToList();
 
+                // Use the authenticated user ID, not a client-supplied ID.
+                var currentUserId = GetCurrentUserId();
+
+                if (!currentUserId.HasValue)
+                {
+                    return Unauthorized(new
+                    {
+                        message = "Unable to identify the authenticated user. Please sign in again."
+                    });
+                }
+
                 var issue = new ProductionMaterialIssue
                 {
                     IssueNumber = "PMI-" +
@@ -311,7 +328,7 @@ namespace WMS.API.Controllers
                     WarehouseId = order.WarehouseId,
                     IssueDate = DateTime.UtcNow,
                     Status = "DRAFT",
-                    IssuedBy = dto.IssuedBy
+                    IssuedBy = currentUserId.Value
                 };
 
                 foreach (var allocation in groupedAllocations)
@@ -368,6 +385,16 @@ namespace WMS.API.Controllers
 
             try
             {
+                var currentUserId = GetCurrentUserId();
+
+                if (!currentUserId.HasValue)
+                {
+                    return Unauthorized(new
+                    {
+                        message = "Unable to identify the authenticated user. Please sign in again."
+                    });
+                }
+
                 var issue = await _context.ProductionMaterialIssues
                     .Include(i => i.ProductionMaterialIssueLines)
                         .ThenInclude(l => l.Lot)
@@ -393,7 +420,9 @@ namespace WMS.API.Controllers
 
                 var order = issue.ProductionOrder;
 
-                if (!await WarehouseSupportsProcessAsync(issue.WarehouseId, "MATERIAL_ISSUING"))
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    issue.WarehouseId,
+                    "MATERIAL_ISSUING"))
                 {
                     return BadRequest(new
                     {
@@ -516,8 +545,10 @@ namespace WMS.API.Controllers
                     ReferenceNumber = issue.IssueNumber,
                     Remarks = $"Material issue for {order.ProductionNumber}",
                     Status = "POSTED",
+
+                    // Both properties are long?, not string.
                     CreatedBy = issue.IssuedBy,
-                    PostedBy = issue.IssuedBy,
+                    PostedBy = currentUserId.Value,
                     PostedAt = now
                 };
 

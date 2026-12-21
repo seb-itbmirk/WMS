@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.Dispatches;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers;
 
@@ -14,13 +15,16 @@ public class DispatchesController : ControllerBase
 {
     private readonly WmsDbContext _context;
     private readonly ILogger<DispatchesController> _logger;
+    private readonly WarehouseProcessService _warehouseProcessService;
 
     public DispatchesController(
         WmsDbContext context,
-        ILogger<DispatchesController> logger)
+        ILogger<DispatchesController> logger,
+        WarehouseProcessService warehouseProcessService)
     {
         _context = context;
         _logger = logger;
+        _warehouseProcessService = warehouseProcessService;
     }
 
     // =============================================
@@ -89,10 +93,12 @@ public class DispatchesController : ControllerBase
             if (packingTask == null)
                 return NotFound(new { message = "Packing task not found." });
 
-            if (!await WarehouseSupportsProcessAsync(
-                    packingTask.PickingTask.SalesOrder.WarehouseId, "SHIPPING"))
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    packingTask.PickingTask.SalesOrder.WarehouseId,
+                    "SHIPPING"))
             {
                 await transaction.RollbackAsync();
+
                 return BadRequest(new
                 {
                     message = "Shipping is not enabled for the packing task's warehouse."
@@ -213,8 +219,9 @@ public class DispatchesController : ControllerBase
         if (dispatch == null)
             return NotFound(new { message = "Dispatch not found." });
 
-        if (!await WarehouseSupportsProcessAsync(
-                dispatch.PackingTask.PickingTask.SalesOrder.WarehouseId, "SHIPPING"))
+        if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                dispatch.PackingTask.PickingTask.SalesOrder.WarehouseId,
+                "SHIPPING"))
         {
             return BadRequest(new
             {
@@ -275,15 +282,6 @@ public class DispatchesController : ControllerBase
     // =============================================
     // PRIVATE QUERY
     // =============================================
-
-    private Task<bool> WarehouseSupportsProcessAsync(long warehouseId, string processCode)
-    {
-        return _context.WarehouseProcessAssignments
-            .AnyAsync(a =>
-                a.WarehouseId == warehouseId &&
-                a.Process.ProcessCode == processCode &&
-                a.Process.IsActive);
-    }
 
     private IQueryable<Dispatch> GetDispatchQuery()
     {

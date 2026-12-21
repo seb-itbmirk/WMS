@@ -16,13 +16,16 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
         private readonly InventoryPostingService _inventoryPostingService;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
         public StockTransfersController(
             WmsDbContext context,
-            InventoryPostingService inventoryPostingService)
+            InventoryPostingService inventoryPostingService,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
             _inventoryPostingService = inventoryPostingService;
+            _warehouseProcessService = warehouseProcessService;
         }
 
         // ============================================
@@ -72,18 +75,6 @@ namespace WMS.API.Controllers
                     ) AS "Value"
                     """)
                 .SingleAsync();
-        }
-
-        private async Task<bool> WarehouseSupportsProcessAsync(
-            long warehouseId,
-            string processCode)
-        {
-            return await _context.WarehouseProcessAssignments
-                .AsNoTracking()
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.IsActive &&
-                    a.Process.ProcessCode == processCode);
         }
 
         private async Task<StockTransfer?> LockTransferAsync(long id)
@@ -280,9 +271,9 @@ namespace WMS.API.Controllers
                 return NotFound("One or both warehouses were not found.");
             }
 
-            if (!await WarehouseSupportsProcessAsync(
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     dto.SourceWarehouseId, "STOCK_TRANSFER") ||
-                !await WarehouseSupportsProcessAsync(
+                !await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     dto.DestinationWarehouseId, "STOCK_TRANSFER"))
             {
                 return BadRequest(
@@ -418,7 +409,6 @@ namespace WMS.API.Controllers
         // Permission: inventory.transfer
         // ============================================
 
-
         [Authorize(Policy = "Permission:inventory.transfer")]
         [HttpPost("{id:long}/dispatch")]
         public async Task<IActionResult> Dispatch(
@@ -467,7 +457,7 @@ namespace WMS.API.Controllers
                 if (!await HasWarehouseAccessAsync(transfer.SourceWarehouseId))
                     return NotFound("Stock transfer not found.");
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     transfer.SourceWarehouseId, "STOCK_TRANSFER"))
                 {
                     return BadRequest(
@@ -625,7 +615,6 @@ namespace WMS.API.Controllers
             }
         }
 
-
         // ============================================
         // POST: api/stock-transfers/{id}/receive
         // Permission: inventory.transfer
@@ -690,7 +679,7 @@ namespace WMS.API.Controllers
                     return NotFound("Stock transfer not found.");
                 }
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     transfer.DestinationWarehouseId, "STOCK_TRANSFER"))
                 {
                     return BadRequest(

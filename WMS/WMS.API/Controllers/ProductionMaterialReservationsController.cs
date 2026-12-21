@@ -1,10 +1,12 @@
 ﻿
 using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -13,10 +15,23 @@ namespace WMS.API.Controllers
     public class ProductionMaterialReservationsController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        public ProductionMaterialReservationsController(WmsDbContext context)
+        public ProductionMaterialReservationsController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
+            _warehouseProcessService = warehouseProcessService;
+        }
+
+        private long? GetCurrentUserId()
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            return long.TryParse(userIdClaim, out var userId)
+                ? userId
+                : null;
         }
 
         // GET: api/production-orders/1/reservations
@@ -71,6 +86,16 @@ namespace WMS.API.Controllers
         [HttpPost("reserve")]
         public async Task<IActionResult> ReserveMaterials(long productionOrderId)
         {
+            var currentUserId = GetCurrentUserId();
+
+            if (!currentUserId.HasValue)
+            {
+                return Unauthorized(new
+                {
+                    message = "Unable to identify the authenticated user. Please sign in again."
+                });
+            }
+
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable);
@@ -101,6 +126,18 @@ namespace WMS.API.Controllers
                     return BadRequest(new
                     {
                         message = "Production warehouse is inactive."
+                    });
+                }
+
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    order.WarehouseId,
+                    "MATERIAL_ISSUING"))
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "Material issuing is not enabled for the production order's warehouse."
                     });
                 }
 
@@ -259,7 +296,7 @@ namespace WMS.API.Controllers
                             ReservedQuantity = reserveQuantity,
                             Status = "ACTIVE",
                             CreatedAt = DateTime.UtcNow,
-                            CreatedBy = null
+                            CreatedBy = currentUserId.Value
                         };
 
                         _context.InventoryReservations.Add(reservation);
@@ -323,6 +360,7 @@ namespace WMS.API.Controllers
             try
             {
                 var order = await _context.ProductionOrders
+                    .Include(p => p.Warehouse)
                     .Include(p => p.ProductionMaterialRequirements)
                     .FirstOrDefaultAsync(p =>
                         p.ProductionOrderId == productionOrderId);
@@ -334,6 +372,16 @@ namespace WMS.API.Controllers
                     return NotFound(new
                     {
                         message = "Production order not found."
+                    });
+                }
+
+                if (!order.Warehouse.IsActive)
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "Production warehouse is inactive."
                     });
                 }
 

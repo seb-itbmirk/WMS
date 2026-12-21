@@ -1,11 +1,13 @@
 ﻿
 using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WMS.API.Data;
 using WMS.API.DTOs.ProductionConsumptions;
 using WMS.API.Models;
+using WMS.API.Services;
 
 namespace WMS.API.Controllers
 {
@@ -14,10 +16,23 @@ namespace WMS.API.Controllers
     public class ProductionConsumptionsController : ControllerBase
     {
         private readonly WmsDbContext _context;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
-        public ProductionConsumptionsController(WmsDbContext context)
+        public ProductionConsumptionsController(
+            WmsDbContext context,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
+            _warehouseProcessService = warehouseProcessService;
+        }
+
+        private long? GetCurrentUserId()
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            return long.TryParse(userIdClaim, out var userId)
+                ? userId
+                : null;
         }
 
         // GET: api/production-consumptions
@@ -132,6 +147,16 @@ namespace WMS.API.Controllers
         public async Task<IActionResult> Create(
             [FromBody] CreateProductionConsumptionDto dto)
         {
+            var currentUserId = GetCurrentUserId();
+
+            if (!currentUserId.HasValue)
+            {
+                return Unauthorized(new
+                {
+                    message = "Unable to identify the authenticated user. Please sign in again."
+                });
+            }
+
             if (dto.ProductionOrderId <= 0 ||
                 dto.LotId <= 0 ||
                 dto.UomId <= 0 ||
@@ -150,21 +175,50 @@ namespace WMS.API.Controllers
             try
             {
                 var order = await _context.ProductionOrders
+                    .Include(p => p.Warehouse)
                     .Include(p => p.ProductionMaterialRequirements)
                     .FirstOrDefaultAsync(p =>
                         p.ProductionOrderId == dto.ProductionOrderId);
 
                 if (order == null)
                 {
+                    await transaction.RollbackAsync();
+
                     return NotFound(new
                     {
                         message = "Production order not found."
                     });
                 }
 
+                if (!order.Warehouse.IsActive)
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "The production warehouse is inactive.",
+                        warehouseId = order.WarehouseId
+                    });
+                }
+
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
+                    order.WarehouseId,
+                    "MATERIAL_ISSUING"))
+                {
+                    await transaction.RollbackAsync();
+
+                    return BadRequest(new
+                    {
+                        message = "Material issuing is not enabled for the production order's warehouse.",
+                        warehouseId = order.WarehouseId
+                    });
+                }
+
                 if (order.ProductionStatus != "RELEASED" &&
                     order.ProductionStatus != "IN_PROGRESS")
                 {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Production order must be RELEASED or IN_PROGRESS."
@@ -176,6 +230,8 @@ namespace WMS.API.Controllers
 
                 if (lot == null)
                 {
+                    await transaction.RollbackAsync();
+
                     return NotFound(new
                     {
                         message = "Inventory lot not found."
@@ -187,6 +243,8 @@ namespace WMS.API.Controllers
 
                 if (requirement == null)
                 {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "This lot's item is not part of the production order requirements."
@@ -195,6 +253,8 @@ namespace WMS.API.Controllers
 
                 if (dto.UomId != requirement.UomId)
                 {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Consumption UOM must match the production material requirement UOM."
@@ -225,6 +285,8 @@ namespace WMS.API.Controllers
 
                 if (dto.ConsumedQuantity > remainingLotQuantity)
                 {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Consumption quantity exceeds the remaining issued quantity for this lot.",
@@ -260,6 +322,8 @@ namespace WMS.API.Controllers
 
                 if (newItemConsumption > issuedItemQuantity)
                 {
+                    await transaction.RollbackAsync();
+
                     return BadRequest(new
                     {
                         message = "Total consumption exceeds the actual issued quantity for this material.",
@@ -276,7 +340,7 @@ namespace WMS.API.Controllers
                     ConsumedQuantity = dto.ConsumedQuantity,
                     UomId = dto.UomId,
                     ConsumptionDate = dto.ConsumptionDate ?? DateTime.UtcNow,
-                    RecordedBy = dto.RecordedBy
+                    RecordedBy = currentUserId.Value
                 };
 
                 requirement.ConsumedQuantity += dto.ConsumedQuantity;

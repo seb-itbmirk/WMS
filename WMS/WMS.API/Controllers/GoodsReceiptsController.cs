@@ -18,13 +18,16 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
         private readonly InventoryPostingService _inventoryPostingService;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
         public GoodsReceiptsController(
             WmsDbContext context,
-            InventoryPostingService inventoryPostingService)
+            InventoryPostingService inventoryPostingService,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
             _inventoryPostingService = inventoryPostingService;
+            _warehouseProcessService = warehouseProcessService;
         }
 
         private long? GetCurrentUserId()
@@ -72,7 +75,6 @@ namespace WMS.API.Controllers
                     """)
                 .SingleAsync();
         }
-
         private async Task<bool> WarehouseSupportsProcessAsync(
             long warehouseId,
             string processCode)
@@ -242,7 +244,7 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (!await WarehouseSupportsProcessAsync(
+            if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                 dto.WarehouseId,
                 "RECEIVING"))
             {
@@ -596,7 +598,7 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     receipt.WarehouseId,
                     "RECEIVING"))
                 {

@@ -17,13 +17,16 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
         private readonly InventoryPostingService _inventoryPostingService;
+        private readonly WarehouseProcessService _warehouseProcessService;
 
         public PutawayTasksController(
             WmsDbContext context,
-            InventoryPostingService inventoryPostingService)
+            InventoryPostingService inventoryPostingService,
+            WarehouseProcessService warehouseProcessService)
         {
             _context = context;
             _inventoryPostingService = inventoryPostingService;
+            _warehouseProcessService = warehouseProcessService;
         }
 
         private long? GetCurrentUserId()
@@ -69,17 +72,6 @@ namespace WMS.API.Controllers
                     ) AS "Value"
                     """)
                 .SingleAsync();
-        }
-
-        private async Task<bool> WarehouseSupportsProcessAsync(
-            long warehouseId,
-            string processCode)
-        {
-            return await _context.WarehouseProcessAssignments
-                .AnyAsync(a =>
-                    a.WarehouseId == warehouseId &&
-                    a.Process.ProcessCode == processCode &&
-                    a.Process.IsActive);
         }
 
         // GET: api/putaway-tasks
@@ -254,7 +246,7 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     goodsReceipt.WarehouseId,
                     "PUTAWAY"))
                 {
@@ -611,7 +603,7 @@ namespace WMS.API.Controllers
                     });
                 }
 
-                if (!await WarehouseSupportsProcessAsync(
+                if (!await _warehouseProcessService.WarehouseSupportsProcessAsync(
                     goodsReceipt.WarehouseId,
                     "PUTAWAY"))
                 {
