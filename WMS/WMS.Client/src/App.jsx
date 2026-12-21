@@ -11,6 +11,7 @@ import MainLayout from './components/layout/MainLayout'
 import navigation from './components/layout/navigation'
 import { canAccessPage } from './utils/accessControl'
 import MobileDashboard from './components/mobile/MobileDashboard'
+import MobileReceiving from './pages/mobile/MobileReceiving'
 
 import SalesOrdersPage from './pages/desktop/SalesOrders/SalesOrders.jsx'
 import DeliveryTrackingPage from './pages/desktop/DeliveryTracking/DeliveryTracking.jsx'
@@ -433,7 +434,9 @@ function App({ currentUser, onLogout }) {
                 )}
 
                 {visiblePage === 'Goods Receipts' && (
-                    <GoodsReceiptsPage />
+                    isMobile
+                        ? <MobileReceiving />
+                        : <GoodsReceiptsPage />
                 )}
 
                 {visiblePage === 'Putaway Tasks' && (

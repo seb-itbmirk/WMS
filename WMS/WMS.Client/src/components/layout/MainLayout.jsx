@@ -1,4 +1,5 @@
 
+import { useState } from 'react'
 import Sidebar from './Sidebar'
 import TopHeader from './TopHeader'
 
@@ -12,12 +13,25 @@ function MainLayout({
     onLogout,
     children
 }) {
+    const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+
+    const handlePageChange = (nextPage) => {
+        setPage(nextPage)
+        setIsSidebarOpen(false)
+    }
+
     return (
-        <div className="layout">
+        <div className={`layout ${isSidebarOpen ? 'mobile-sidebar-open' : ''}`}>
+            <div
+                className={`sidebar-backdrop ${isSidebarOpen ? 'visible' : ''}`}
+                onClick={() => setIsSidebarOpen(false)}
+                aria-hidden="true"
+            />
+
             <div className="sidebar-hover-zone">
                 <Sidebar
                     page={page}
-                    setPage={setPage}
+                    setPage={handlePageChange}
                     apiError={apiError}
                     loading={loading}
                     currentUser={currentUser}
@@ -30,6 +44,7 @@ function MainLayout({
                     page={page}
                     currentUser={currentUser}
                     onLogout={onLogout}
+                    onMenuClick={() => setIsSidebarOpen(prev => !prev)}
                 />
 
                 <div className="page-content">

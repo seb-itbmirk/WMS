@@ -1,5 +1,5 @@
 
-function TopHeader({ page, currentUser, onLogout }) {
+function TopHeader({ page, currentUser, onLogout, onMenuClick }) {
     const fullName = currentUser?.fullName || currentUser?.username || 'User'
 
     const roles = currentUser?.roles || []
@@ -10,8 +10,22 @@ function TopHeader({ page, currentUser, onLogout }) {
 
     return (
         <header className="top-header">
-            <div className="breadcrumb">
-                Workspace <span>/</span> {page}
+            <div className="header-left">
+                <button
+                    type="button"
+                    className="mobile-menu-button"
+                    onClick={onMenuClick}
+                    aria-label="Toggle navigation menu"
+                    aria-expanded="false"
+                >
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+
+                <div className="breadcrumb">
+                    Workspace <span>/</span> {page}
+                </div>
             </div>
 
             <div className="profile">

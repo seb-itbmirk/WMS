@@ -75,6 +75,7 @@ namespace WMS.API.Controllers
                     """)
                 .SingleAsync();
         }
+
         private async Task<bool> WarehouseSupportsProcessAsync(
             long warehouseId,
             string processCode)
@@ -285,7 +286,6 @@ namespace WMS.API.Controllers
                 ? asnNumber
                 : deliveryReference;
 
-
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable);
@@ -319,7 +319,6 @@ namespace WMS.API.Controllers
                         });
                     }
                 }
-
 
                 var warehouse = await _context.Warehouses
                     .FirstOrDefaultAsync(w =>
@@ -365,7 +364,7 @@ namespace WMS.API.Controllers
                     PurchaseOrderId = dto.PurchaseOrderId,
                     WarehouseId = dto.WarehouseId,
                     ReceiptDate = dto.ReceiptDate ?? DateTime.UtcNow,
-                    DeliveryReference = deliveryReference, 
+                    DeliveryReference = deliveryReference,
                     Status = "DRAFT",
                     ReceivedBy = currentUserId.Value,
                     GoodsReceiptLines = new List<GoodsReceiptLine>()
@@ -376,7 +375,6 @@ namespace WMS.API.Controllers
                 foreach (var line in dto.Lines)
                 {
                     if (line.ItemId <= 0 ||
-                        line.LotId <= 0 ||
                         line.UomId <= 0 ||
                         line.ReceivedQuantity <= 0)
                     {
@@ -386,10 +384,11 @@ namespace WMS.API.Controllers
                         });
                     }
 
-                    var itemExists = await _context.Items.AnyAsync(i =>
-                        i.ItemId == line.ItemId && i.IsActive);
+                    var item = await _context.Items
+                        .FirstOrDefaultAsync(i =>
+                            i.ItemId == line.ItemId && i.IsActive);
 
-                    if (!itemExists)
+                    if (item == null)
                     {
                         return BadRequest(new
                         {
@@ -397,22 +396,94 @@ namespace WMS.API.Controllers
                         });
                     }
 
-                    var lot = await _context.InventoryLots
-                        .FirstOrDefaultAsync(l =>
-                            l.LotId == line.LotId &&
-                            l.ItemId == line.ItemId);
-
-                    if (lot == null)
+                    if (line.ExpiryDate.HasValue &&
+                        line.ManufactureDate.HasValue &&
+                        line.ExpiryDate.Value < line.ManufactureDate.Value)
                     {
                         return BadRequest(new
                         {
-                            message = $"Lot {line.LotId} does not belong to item {line.ItemId}."
+                            message = $"Expiry date cannot be earlier than manufacture date for item {line.ItemId}."
                         });
+                    }
+                    InventoryLot? lot;
+
+                    if (line.LotId > 0)
+                    {
+                        lot = await _context.InventoryLots
+                            .FirstOrDefaultAsync(l =>
+                                l.LotId == line.LotId &&
+                                l.ItemId == line.ItemId);
+
+                        if (lot == null)
+                        {
+                            return BadRequest(new
+                            {
+                                message = $"Lot {line.LotId} does not belong to item {line.ItemId}."
+                            });
+                        }
+
+                        // Existing lots cannot be silently overwritten by receiving data.
+                        if (!string.IsNullOrWhiteSpace(line.BatchCode) &&
+                            !string.Equals(
+                                lot.BatchCode,
+                                line.BatchCode.Trim(),
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            return BadRequest(new
+                            {
+                                message = $"Batch code does not match existing lot {line.LotId}."
+                            });
+                        }
+                    }
+                    else
+                    {
+                        if (string.IsNullOrWhiteSpace(line.BatchCode))
+                        {
+                            return BadRequest(new
+                            {
+                                message = $"A batch code is required when creating a new lot for item {line.ItemId}."
+                            });
+                        }
+
+                        var batchCode = line.BatchCode.Trim();
+
+                        var duplicateBatch = await _context.InventoryLots
+                            .AnyAsync(l =>
+                                l.ItemId == line.ItemId &&
+                                l.BatchCode == batchCode);
+
+                        if (duplicateBatch)
+                        {
+                            return Conflict(new
+                            {
+                                message = $"Batch code '{batchCode}' already exists for item {line.ItemId}. Use the existing lot instead."
+                            });
+                        }
+
+                        lot = new InventoryLot
+                        {
+                            ItemId = line.ItemId,
+                            BatchCode = batchCode,
+                            SupplierBatchCode = line.SupplierBatchCode?.Trim(),
+                            ManufactureDate = line.ManufactureDate,
+                            ExpiryDate = line.ExpiryDate,
+                            ReceivedDate = DateOnly.FromDateTime(
+                                dto.ReceiptDate ?? DateTime.UtcNow),
+                            QualityStatus = item.RequiresQualityInspection
+                                ? "PENDING"
+                                : "APPROVED",
+                            Notes = line.Remarks?.Trim(),
+                            CreatedAt = DateTime.UtcNow
+                        };
+
+                        _context.InventoryLots.Add(lot);
+                        await _context.SaveChangesAsync();
                     }
 
                     var uomExists = await _context.UnitsOfMeasures
                         .AnyAsync(u =>
-                            u.UomId == line.UomId && u.IsActive);
+                            u.UomId == line.UomId &&
+                            u.IsActive);
 
                     if (!uomExists)
                     {
@@ -443,6 +514,24 @@ namespace WMS.API.Controllers
                         });
                     }
 
+                    if (item.RequiresQualityInspection &&
+                        inspectionStatus != "PENDING")
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Item {line.ItemId} requires quality inspection. Its receipt inspection status must start as PENDING."
+                        });
+                    }
+
+                    if (!item.RequiresQualityInspection &&
+                        inspectionStatus == "REJECTED")
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Item {line.ItemId} does not require quality inspection; rejected status must be recorded through the appropriate quality workflow."
+                        });
+                    }
+
                     long? receivingBinId =
                         line.ReceivingBinId ?? dto.ReceivingBinId;
 
@@ -467,6 +556,15 @@ namespace WMS.API.Controllers
                         return BadRequest(new
                         {
                             message = $"Receiving bin {receivingBinId} is invalid or does not belong to the selected warehouse."
+                        });
+                    }
+
+                    if (dto.PurchaseOrderId.HasValue &&
+                        !line.PoLineId.HasValue)
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"PO line is required for item {line.ItemId} when receiving against a purchase order."
                         });
                     }
 
@@ -501,13 +599,53 @@ namespace WMS.API.Controllers
                         new GoodsReceiptLine
                         {
                             ItemId = line.ItemId,
-                            LotId = line.LotId,
+                            LotId = lot.LotId,
                             ReceivedQuantity = line.ReceivedQuantity,
                             UomId = line.UomId,
                             InspectionStatus = inspectionStatus,
                             PoLineId = line.PoLineId,
                             ReceivingBinId = receivingBinId.Value
                         });
+                }
+
+                if (dto.PurchaseOrderId.HasValue)
+                {
+                    var requestedByPoLine = receipt.GoodsReceiptLines
+                        .Where(l => l.PoLineId.HasValue)
+                        .GroupBy(l => l.PoLineId!.Value)
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.Sum(l => l.ReceivedQuantity));
+
+                    foreach (var requested in requestedByPoLine)
+                    {
+                        var poLine = await _context.PurchaseOrderLines
+                            .FirstAsync(p =>
+                                p.PoLineId == requested.Key);
+
+                        var alreadyReserved =
+                            await _context.GoodsReceiptLines
+                                .Where(l =>
+                                    l.PoLineId == requested.Key &&
+                                    (l.Receipt.Status == "POSTED" ||
+                                     l.Receipt.Status == "DRAFT"))
+                                .SumAsync(
+                                    l => (decimal?)l.ReceivedQuantity) ?? 0m;
+
+                        if (alreadyReserved + requested.Value >
+                            poLine.OrderedQuantity)
+                        {
+                            return BadRequest(new
+                            {
+                                message = $"Receipt quantity exceeds the remaining ordered quantity for PO line {requested.Key}.",
+                                orderedQuantity = poLine.OrderedQuantity,
+                                alreadyReserved,
+                                requestedQuantity = requested.Value,
+                                remainingQuantity =
+                                    poLine.OrderedQuantity - alreadyReserved
+                            });
+                        }
+                    }
                 }
 
                 await _context.SaveChangesAsync();
@@ -535,7 +673,6 @@ namespace WMS.API.Controllers
                 });
             }
         }
-
 
         // POST: api/goods-receipts/1/post
         [HttpPost("{id:long}/post")]
@@ -651,7 +788,8 @@ namespace WMS.API.Controllers
                     var purchaseOrder = await _context.PurchaseOrders
                         .AsNoTracking()
                         .FirstOrDefaultAsync(
-                            po => po.PurchaseOrderId == receipt.PurchaseOrderId.Value,
+                            po => po.PurchaseOrderId ==
+                                  receipt.PurchaseOrderId.Value,
                             cancellationToken);
 
                     if (purchaseOrder == null)
@@ -671,7 +809,6 @@ namespace WMS.API.Controllers
                         });
                     }
                 }
-
                 // -----------------------------------------
                 // 4. VALIDATE PO RECEIVED QUANTITIES
                 // -----------------------------------------
@@ -765,9 +902,28 @@ namespace WMS.API.Controllers
                         });
                     }
 
+                    if (line.Item.RequiresQualityInspection &&
+                        inspectionStatus == "APPROVED" &&
+                        line.Lot.QualityStatus != "APPROVED")
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Receipt line {line.ReceiptLineId} cannot be approved before its quality inspection is finalized."
+                        });
+                    }
+
                     // -----------------------------------------
                     // 5. VALIDATE PURCHASE ORDER LINE
                     // -----------------------------------------
+
+                    if (receipt.PurchaseOrderId.HasValue &&
+                        !line.PoLineId.HasValue)
+                    {
+                        return BadRequest(new
+                        {
+                            message = $"Receipt line {line.ReceiptLineId} must be linked to a purchase order line."
+                        });
+                    }
 
                     if (line.PoLineId.HasValue)
                     {
@@ -801,7 +957,9 @@ namespace WMS.API.Controllers
                             await _context.GoodsReceiptLines
                                 .Where(l =>
                                     l.PoLineId == poLine.PoLineId &&
-                                    l.Receipt.Status == "POSTED")
+                                    l.ReceiptId != receipt.ReceiptId &&
+                                    (l.Receipt.Status == "POSTED" ||
+                                     l.Receipt.Status == "DRAFT"))
                                 .SumAsync(
                                     l => (decimal?)l.ReceivedQuantity,
                                     cancellationToken) ?? 0m;
@@ -919,8 +1077,6 @@ namespace WMS.API.Controllers
 
                 receipt.Status = "POSTED";
 
-                // Save the receipt status first so the posted-quantity
-                // calculations below include this receipt.
                 await _context.SaveChangesAsync(cancellationToken);
 
                 // -----------------------------------------
@@ -934,25 +1090,24 @@ namespace WMS.API.Controllers
                     var purchaseOrder = await _context.PurchaseOrders
                         .Include(po => po.PurchaseOrderLines)
                         .FirstOrDefaultAsync(
-                            po => po.PurchaseOrderId == receipt.PurchaseOrderId.Value,
+                            po => po.PurchaseOrderId ==
+                                  receipt.PurchaseOrderId.Value,
                             cancellationToken);
 
                     if (purchaseOrder != null)
                     {
                         purchaseOrderStatus = purchaseOrder.Status;
 
-                        // Only update purchase orders that are already released
-                        // and eligible for receiving.
                         if (purchaseOrder.Status == "OPEN" ||
                             purchaseOrder.Status == "PARTIALLY_RECEIVED")
                         {
                             var hasReceivedQuantity = false;
+
                             var allLinesFullyReceived =
                                 purchaseOrder.PurchaseOrderLines.Count > 0;
 
                             foreach (var poLine in purchaseOrder.PurchaseOrderLines)
                             {
-                                // Only quantities from POSTED receipts count.
                                 var receivedQuantity =
                                     await _context.GoodsReceiptLines
                                         .Where(line =>
