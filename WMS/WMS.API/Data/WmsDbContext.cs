@@ -1861,6 +1861,25 @@ public partial class WmsDbContext : DbContext
                 .HasColumnName("status");
             entity.Property(e => e.SupplierId).HasColumnName("supplier_id");
 
+            entity.Property(e => e.SubmittedAt)
+                .HasColumnName("submitted_at");
+
+            entity.Property(e => e.ApprovedBy)
+                .HasColumnName("approved_by");
+
+            entity.Property(e => e.ApprovedAt)
+                .HasColumnName("approved_at");
+
+            entity.Property(e => e.RejectedBy)
+                .HasColumnName("rejected_by");
+
+            entity.Property(e => e.RejectedAt)
+                .HasColumnName("rejected_at");
+
+            entity.Property(e => e.RejectionReason)
+                .HasColumnName("rejection_reason");
+
+
             entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.PurchaseOrders)
                 .HasForeignKey(d => d.CreatedBy)
                 .HasConstraintName("purchase_orders_created_by_fkey");

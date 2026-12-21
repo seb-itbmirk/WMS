@@ -468,7 +468,7 @@ function App({ currentUser, onLogout }) {
                 )}
 
                 {visiblePage === 'Purchase Orders' && (
-                    <PurchaseOrdersPage />
+                    <PurchaseOrdersPage currentUser={currentUser} />
                 )}
 
                 {visiblePage === 'Quality Inspections' && (

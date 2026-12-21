@@ -1,0 +1,12 @@
+/* Purchase order approval workflow */
+.po-status-pending{background:#fff0d9;color:#9a6415}
+.po-view-tabs{display:flex;gap:8px;margin:0 0 16px;border-bottom:1px solid #e7ece9}
+.po-view-tabs button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:#6f7d74;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
+.po-view-tabs button.active{border-bottom-color:#244b3c;color:#244b3c}
+.po-view-tabs button span{display:inline-flex;min-width:20px;height:20px;align-items:center;justify-content:center;padding:0 6px;border-radius:12px;background:#edf1ee;color:#43584b;font-size:11px}
+.po-approval-actions{flex-wrap:wrap}
+.po-rejection-detail{grid-column:1/-1;padding-top:12px;border-top:1px solid #e5ebe7}
+.po-rejection-detail strong{color:#a33a3a}
+.po-form-group textarea{display:block;width:100%;min-height:110px;padding:10px 11px;border:1px solid #dce4df;border-radius:7px;resize:vertical;color:#34483d;font:inherit;font-size:13px}
+.po-form-group textarea:focus{outline:none;border-color:#47745f;box-shadow:0 0 0 3px rgba(36,75,60,.08)}
+@media(max-width:600px){.po-view-tabs{overflow-x:auto}.po-view-tabs button{white-space:nowrap}.po-approval-actions{flex-direction:column-reverse}.po-approval-actions button{width:100%}.po-rejection-detail{grid-column:auto}}

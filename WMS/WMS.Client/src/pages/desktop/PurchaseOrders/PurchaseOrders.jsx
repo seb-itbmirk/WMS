@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../../../services/api'
+import { hasPermission } from '../../../utils/accessControl'
+import './PurchaseOrders.css'
 
 const getValue = (obj, name) => obj?.[name] ?? obj?.[name.charAt(0).toLowerCase() + name.slice(1)];
 const getArray = (data) => Array.isArray(data) ? data : Array.isArray(data?.$values) ? data.$values : Array.isArray(data?.data) ? data.data : Array.isArray(data?.data?.$values) ? data.data.$values : [];
@@ -9,10 +11,16 @@ const blankLine = (rowKey = 1) => ({ rowKey, itemId: "", orderedQuantity: "", uo
 const blankOrder = () => ({ poNumber: "", supplierId: "", orderDate: today(), expectedDeliveryDate: "", lines: [blankLine()] });
 const dateText = (v) => { if (!v) return "—"; const s = String(v).slice(0,10); const d = new Date(`${s}T00:00:00`); return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric"}); };
 const money = (v) => v == null || v === "" ? "—" : Number(v).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
-const statusClass = (s) => ({ DRAFT:"po-status-draft", APPROVED:"po-status-approved", RELEASED:"po-status-approved", COMPLETED:"po-status-approved", PARTIAL:"po-status-partial", PARTIALLY_RECEIVED:"po-status-partial", RECEIVED:"po-status-received", CANCELLED:"po-status-cancelled", REJECTED:"po-status-cancelled" }[String(s || "").toUpperCase()] || "po-status-default");
+const statusClass = (s) => ({ DRAFT:"po-status-draft", PENDING_APPROVAL:"po-status-pending", APPROVED:"po-status-approved", RELEASED:"po-status-approved", COMPLETED:"po-status-approved", PARTIAL:"po-status-partial", PARTIALLY_RECEIVED:"po-status-partial", RECEIVED:"po-status-received", CANCELLED:"po-status-cancelled", REJECTED:"po-status-cancelled" }[String(s || "").toUpperCase()] || "po-status-default");
 
-function PurchaseOrdersPage() {
+function PurchaseOrdersPage({ currentUser }) {
+    const canManage = hasPermission(currentUser, "purchasing.manage");
+    const canApprove = hasPermission(currentUser, "purchasing.approve");
     const [purchaseOrders,setPurchaseOrders] = useState([]);
+    const [pendingOrders,setPendingOrders] = useState([]);
+    const [activeView,setActiveView] = useState("orders");
+    const [rejectionReason,setRejectionReason] = useState("");
+    const [showRejectModal,setShowRejectModal] = useState(false);
     const [suppliers,setSuppliers] = useState([]);
     const [items,setItems] = useState([]);
     const [units,setUnits] = useState([]);
@@ -66,6 +74,19 @@ function PurchaseOrdersPage() {
     }),[purchaseOrders,suppliers,searchTerm,filterStatus]);
 
     const draftCount = purchaseOrders.filter(o => String(getValue(o,"Status") || "").toUpperCase() === "DRAFT").length;
+    const pendingCount = purchaseOrders.filter(o => String(getValue(o,"Status") || "").toUpperCase() === "PENDING_APPROVAL").length;
+    const loadPendingOrders = async () => {
+        if (!canApprove) return;
+        try {
+            setLoading(true);
+            const r = await api.get("/purchase-orders/pending-approval");
+            setPendingOrders(getArray(r.data));
+            setError("");
+        } catch (e) { setError(errorMessage(e)); }
+        finally { setLoading(false); }
+    };
+    const showApprovalQueue = async () => { setActiveView("approvals"); await loadPendingOrders(); };
+    const showPurchaseOrders = () => setActiveView("orders");
     const openCreate = () => { setCreateForm(blankOrder()); setError(""); setSuccess(""); setShowCreateModal(true); };
         const closeCreate = () => { if (!saving) setShowCreateModal(false); };
     const updateHeaderField = (field,value) => setCreateForm(p => ({...p,[field]:value}));
@@ -126,7 +147,9 @@ function PurchaseOrdersPage() {
     };
     const refreshSelected = async (id) => { const r=await api.get(`/purchase-orders/${id}`); setSelectedOrder(r.data); await loadPurchaseOrders(); };
     const selectedLines = getArray(getValue(selectedOrder,"Lines"));
-    const isDraft = String(getValue(selectedOrder,"Status") || "").toUpperCase() === "DRAFT";
+    const selectedStatus = String(getValue(selectedOrder,"Status") || "").toUpperCase();
+    const isEditable = selectedStatus === "DRAFT" || selectedStatus === "REJECTED";
+    const isPendingApproval = selectedStatus === "PENDING_APPROVAL";
 
     const openEditHeader = () => {
         if (!selectedOrder) return;
@@ -186,6 +209,45 @@ function PurchaseOrdersPage() {
         try { setError(""); await api.delete(`/purchase-orders/${id}/lines/${getValue(line,"PoLineId")}`); await refreshSelected(id); setSuccess("Purchase order item removed successfully."); }
         catch(e) { setError(errorMessage(e)); }
     };
+    const submitForApproval = async () => {
+        if (!selectedOrder) return;
+        const id = getValue(selectedOrder,"PurchaseOrderId");
+        if (!window.confirm("Submit this purchase order for approval? You will not be able to edit it while it is pending.")) return;
+        try {
+            setSaving(true); setError("");
+            await api.post(`/purchase-orders/${id}/submit-for-approval`);
+            await refreshSelected(id);
+            setSuccess("Purchase order submitted for approval.");
+        } catch (e) { setError(errorMessage(e)); }
+        finally { setSaving(false); }
+    };
+    const approveOrder = async () => {
+        if (!selectedOrder) return;
+        const id = getValue(selectedOrder,"PurchaseOrderId");
+        if (!window.confirm("Approve this purchase order and release it for receiving?")) return;
+        try {
+            setSaving(true); setError("");
+            await api.post(`/purchase-orders/${id}/approve`);
+            await refreshSelected(id);
+            await loadPendingOrders();
+            setSuccess("Purchase order approved and released for receiving.");
+        } catch (e) { setError(errorMessage(e)); }
+        finally { setSaving(false); }
+    };
+    const rejectOrder = async (e) => {
+        e.preventDefault();
+        if (!selectedOrder || !rejectionReason.trim()) return setError("A rejection reason is required.");
+        const id = getValue(selectedOrder,"PurchaseOrderId");
+        try {
+            setSaving(true); setError("");
+            await api.post(`/purchase-orders/${id}/reject`, { reason: rejectionReason.trim() });
+            setShowRejectModal(false); setRejectionReason("");
+            await refreshSelected(id);
+            await loadPendingOrders();
+            setSuccess("Purchase order rejected and returned for correction.");
+        } catch (e) { setError(errorMessage(e)); }
+        finally { setSaving(false); }
+    };
     const itemLabel = (id) => { const x=items.find(i=>Number(getValue(i,"ItemId"))===Number(id)); return x?`${getValue(x,"ItemCode")} - ${getValue(x,"ItemName")}`:""; };
 
     const modal = (title,subtitle,content,actions,close) => (
@@ -199,24 +261,25 @@ function PurchaseOrdersPage() {
     );
 
     return <div className="page-content purchase-orders-page">
-        <div className="po-page-header"><div><h1>Purchase Orders</h1><p>Manage supplier orders and incoming materials.</p></div><button type="button" className="po-primary-button" onClick={openCreate}>+ Create Purchase Order</button></div>
+        <div className="po-page-header"><div><h1>Purchase Orders</h1><p>Manage supplier orders, approvals, and incoming materials.</p></div>{canManage&&<button type="button" className="po-primary-button" onClick={openCreate}>+ Create Purchase Order</button>}</div>
         {error && !showCreateModal && !showEditHeaderModal && !showLineModal && <div className="po-alert po-alert-error">{error}<button type="button" onClick={()=>setError("")}>×</button></div>}
         {success && <div className="po-alert po-alert-success">{success}<button type="button" onClick={()=>setSuccess("")}>×</button></div>}
         <div className="po-summary-grid">
             <div className="po-summary-card"><span>Total Purchase Orders</span><strong>{purchaseOrders.length}</strong></div>
             <div className="po-summary-card"><span>Draft Orders</span><strong>{draftCount}</strong></div>
-            <div className="po-summary-card"><span>Other Statuses</span><strong>{purchaseOrders.length-draftCount}</strong></div>
+            <div className="po-summary-card"><span>Pending Approval</span><strong>{pendingCount}</strong></div>
         </div>
                 <section className="po-section">
-            <div className="po-section-heading"><div><h2>Purchase Order List</h2><p>View and manage your purchase orders.</p></div><span>{filteredOrders.length} Records</span></div>
-            <div className="po-toolbar">
+            <div className="po-section-heading"><div><h2>{activeView === "approvals" ? "Approval Queue" : "Purchase Order List"}</h2><p>{activeView === "approvals" ? "Review purchase orders awaiting your decision." : "View and manage your purchase orders."}</p></div><span>{activeView === "approvals" ? pendingOrders.length : filteredOrders.length} Records</span></div>
+            <div className="po-view-tabs"><button type="button" className={activeView === "orders" ? "active" : ""} onClick={showPurchaseOrders}>All Purchase Orders</button>{canApprove&&<button type="button" className={activeView === "approvals" ? "active" : ""} onClick={showApprovalQueue}>Approval Queue <span>{pendingCount}</span></button>}</div>
+            <div className="po-toolbar" style={activeView === "approvals" ? {display:"none"} : undefined}>
                 <input value={searchTerm} onChange={e=>setSearchTerm(e.target.value)} placeholder="Search PO number or supplier..."/>
-                <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}><option value="ALL">All Statuses</option><option value="DRAFT">Draft</option><option value="APPROVED">Approved</option><option value="RELEASED">Released</option><option value="PARTIALLY_RECEIVED">Partially Received</option><option value="RECEIVED">Received</option><option value="CANCELLED">Cancelled</option></select>
-                <button type="button" className="po-secondary-button" onClick={loadPurchaseOrders} disabled={loading}>Refresh</button>
+                <select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}><option value="ALL">All Statuses</option><option value="DRAFT">Draft</option><option value="PENDING_APPROVAL">Pending Approval</option><option value="REJECTED">Rejected</option><option value="OPEN">Open / Approved</option><option value="APPROVED">Approved</option><option value="RELEASED">Released</option><option value="PARTIALLY_RECEIVED">Partially Received</option><option value="RECEIVED">Received</option><option value="CANCELLED">Cancelled</option></select>
+                <button type="button" className="po-secondary-button" onClick={activeView === "approvals" ? loadPendingOrders : loadPurchaseOrders} disabled={loading}>Refresh</button>
             </div>
-            {loading?<div className="po-empty-state">Loading purchase orders...</div>:filteredOrders.length===0?<div className="po-empty-state">No purchase orders found.</div>:<div className="po-table-wrapper"><table className="po-table">
+            {loading?<div className="po-empty-state">Loading purchase orders...</div>:(activeView === "approvals" ? pendingOrders : filteredOrders).length===0?<div className="po-empty-state">{activeView === "approvals" ? "There are no purchase orders awaiting approval." : "No purchase orders found."}</div>:<div className="po-table-wrapper"><table className="po-table">
                 <thead><tr><th>PO Number</th><th>Supplier</th><th>Order Date</th><th>Expected Delivery</th><th>Items</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>{filteredOrders.map(o=><tr key={getValue(o,"PurchaseOrderId")}><td>{getValue(o,"PoNumber")}</td><td>{supplierName(getValue(o,"SupplierId"))}</td><td>{dateText(getValue(o,"OrderDate"))}</td><td>{dateText(getValue(o,"ExpectedDeliveryDate"))}</td><td>{getValue(o,"LineCount")??0}</td><td><span className={`po-status-badge ${statusClass(getValue(o,"Status"))}`}>{getValue(o,"Status")||"UNKNOWN"}</span></td><td><button type="button" className="po-view-button" onClick={()=>openDetails(getValue(o,"PurchaseOrderId"))}>View Details</button></td></tr>)}</tbody>
+                <tbody>{(activeView === "approvals" ? pendingOrders : filteredOrders).map(o=><tr key={getValue(o,"PurchaseOrderId")}><td>{getValue(o,"PoNumber")}</td><td>{supplierName(getValue(o,"SupplierId"))}</td><td>{dateText(getValue(o,"OrderDate"))}</td><td>{dateText(getValue(o,"ExpectedDeliveryDate"))}</td><td>{getValue(o,"LineCount")??0}</td><td><span className={`po-status-badge ${statusClass(getValue(o,"Status"))}`}>{getValue(o,"Status")||"UNKNOWN"}</span></td><td><button type="button" className="po-view-button" onClick={()=>openDetails(getValue(o,"PurchaseOrderId"))}>{activeView === "approvals" ? "Review PO" : "View Details"}</button></td></tr>)}</tbody>
             </table></div>}
         </section>
 
@@ -254,11 +317,20 @@ function PurchaseOrdersPage() {
             <div className="po-modal-header"><div><h2>Purchase Order Details</h2><p>{getValue(selectedOrder,"PoNumber")}</p></div><button type="button" className="po-modal-close" onClick={()=>setShowDetailsModal(false)}>×</button></div>
             <div className="po-modal-body">
                 {error&&<div className="po-alert po-alert-error">{error}</div>}
-                <div className="po-detail-grid"><div><span>PO Number</span><strong>{getValue(selectedOrder,"PoNumber")}</strong></div><div><span>Supplier</span><strong>{supplierName(getValue(selectedOrder,"SupplierId"))}</strong></div><div><span>Order Date</span><strong>{dateText(getValue(selectedOrder,"OrderDate"))}</strong></div><div><span>Expected Delivery</span><strong>{dateText(getValue(selectedOrder,"ExpectedDeliveryDate"))}</strong></div><div><span>Status</span><strong>{getValue(selectedOrder,"Status")}</strong></div><div><span>Created At</span><strong>{dateText(getValue(selectedOrder,"CreatedAt"))}</strong></div></div>
-                <div className="po-lines-heading"><div><h3>Ordered Items</h3><p>{selectedLines.length} item lines</p></div>{isDraft&&<button type="button" className="po-secondary-button" onClick={openAddLine}>+ Add Item</button>}</div>
-                {selectedLines.length===0?<div className="po-empty-state">No purchase order lines found.</div>:<div className="po-table-wrapper"><table className="po-table"><thead><tr><th>Item Code</th><th>Item Name</th><th>Quantity</th><th>UOM</th><th>Unit Cost</th>{isDraft&&<th>Actions</th>}</tr></thead><tbody>{selectedLines.map(l=><tr key={getValue(l,"PoLineId")}><td>{getValue(l,"ItemCode")}</td><td>{getValue(l,"ItemName")}</td><td>{Number(getValue(l,"OrderedQuantity")).toLocaleString()}</td><td>{getValue(l,"UomCode")}</td><td>{money(getValue(l,"UnitCost"))}</td>{isDraft&&<td className="po-line-actions"><button type="button" className="po-view-button" onClick={()=>openEditLine(l)}>Edit</button><button type="button" className="po-remove-button" onClick={()=>deleteLine(l)}>Delete</button></td>}</tr>)}</tbody></table></div>}
+                <div className="po-detail-grid"><div><span>PO Number</span><strong>{getValue(selectedOrder,"PoNumber")}</strong></div><div><span>Supplier</span><strong>{supplierName(getValue(selectedOrder,"SupplierId"))}</strong></div><div><span>Order Date</span><strong>{dateText(getValue(selectedOrder,"OrderDate"))}</strong></div><div><span>Expected Delivery</span><strong>{dateText(getValue(selectedOrder,"ExpectedDeliveryDate"))}</strong></div><div><span>Status</span><strong>{getValue(selectedOrder,"Status")}</strong></div><div><span>Created At</span><strong>{dateText(getValue(selectedOrder,"CreatedAt"))}</strong></div>
+                    <div><span>Submitted At</span><strong>{dateText(getValue(selectedOrder,"SubmittedAt"))}</strong></div>
+                    <div><span>Approved At</span><strong>{dateText(getValue(selectedOrder,"ApprovedAt"))}</strong></div>
+                    <div><span>Rejected At</span><strong>{dateText(getValue(selectedOrder,"RejectedAt"))}</strong></div>
+                    {getValue(selectedOrder,"RejectionReason")&&<div className="po-rejection-detail"><span>Rejection Reason</span><strong>{getValue(selectedOrder,"RejectionReason")}</strong></div>}
+                </div>
+                <div className="po-lines-heading"><div><h3>Ordered Items</h3><p>{selectedLines.length} item lines</p></div>{isEditable&&canManage&&<button type="button" className="po-secondary-button" onClick={openAddLine}>+ Add Item</button>}</div>
+                {selectedLines.length===0?<div className="po-empty-state">No purchase order lines found.</div>:<div className="po-table-wrapper"><table className="po-table"><thead><tr><th>Item Code</th><th>Item Name</th><th>Quantity</th><th>UOM</th><th>Unit Cost</th>{isEditable&&canManage&&<th>Actions</th>}</tr></thead><tbody>{selectedLines.map(l=><tr key={getValue(l,"PoLineId")}><td>{getValue(l,"ItemCode")}</td><td>{getValue(l,"ItemName")}</td><td>{Number(getValue(l,"OrderedQuantity")).toLocaleString()}</td><td>{getValue(l,"UomCode")}</td><td>{money(getValue(l,"UnitCost"))}</td>{isEditable&&canManage&&<td className="po-line-actions"><button type="button" className="po-view-button" onClick={()=>openEditLine(l)}>Edit</button><button type="button" className="po-remove-button" onClick={()=>deleteLine(l)}>Delete</button></td>}</tr>)}</tbody></table></div>}
             </div>
-            <div className="po-modal-actions">{isDraft&&<button type="button" className="po-secondary-button" onClick={openEditHeader}>Edit Purchase Order</button>}<button type="button" className="po-primary-button" onClick={()=>setShowDetailsModal(false)}>Close</button></div>
+            <div className="po-modal-actions po-approval-actions">
+                {isEditable&&canManage&&<><button type="button" className="po-secondary-button" onClick={openEditHeader}>Edit Purchase Order</button><button type="button" className="po-primary-button" onClick={submitForApproval} disabled={saving}>{saving?"Submitting...":"Submit for Approval"}</button></>}
+                {isPendingApproval&&canApprove&&<><button type="button" className="po-remove-button" onClick={()=>{setError("");setRejectionReason("");setShowRejectModal(true);}}>Reject</button><button type="button" className="po-primary-button" onClick={approveOrder} disabled={saving}>{saving?"Approving...":"Approve & Release"}</button></>}
+                <button type="button" className="po-secondary-button" onClick={()=>setShowDetailsModal(false)}>Close</button>
+            </div>
         </div></div>}
 
         {showEditHeaderModal&&modal("Edit Purchase Order","Update the draft purchase order information.",
@@ -269,6 +341,10 @@ function PurchaseOrdersPage() {
                 <div className="po-form-group"><label>Expected Delivery</label><input type="date" min={headerForm.orderDate} value={headerForm.expectedDeliveryDate} onChange={e=>setHeaderForm(p=>({...p,expectedDeliveryDate:e.target.value}))}/></div>
             </div></div><div className="po-modal-actions"><button type="button" className="po-secondary-button" onClick={()=>setShowEditHeaderModal(false)}>Cancel</button><button type="submit" className="po-primary-button" disabled={saving}>{saving?"Saving...":"Save Changes"}</button></div></form>,
             ()=>setShowEditHeaderModal(false))}
+
+        {showRejectModal&&modal("Reject Purchase Order",`Provide a reason for rejecting ${getValue(selectedOrder,"PoNumber") || "this purchase order"}.`,
+            <form className="po-modal-form" onSubmit={rejectOrder}><div className="po-modal-body">{error&&<div className="po-alert po-alert-error">{error}</div>}<div className="po-form-group"><label>Rejection Reason *</label><textarea rows="5" value={rejectionReason} onChange={e=>setRejectionReason(e.target.value)} placeholder="Explain what needs to be corrected..." required /></div></div><div className="po-modal-actions"><button type="button" className="po-secondary-button" onClick={()=>setShowRejectModal(false)} disabled={saving}>Cancel</button><button type="submit" className="po-remove-button" disabled={saving||!rejectionReason.trim()}>{saving?"Rejecting...":"Confirm Rejection"}</button></div></form>,
+            ()=>setShowRejectModal(false))}
 
         {showLineModal&&modal(editingLine?"Edit Item":"Add Item","Enter the purchase order item information.",
             <form className="po-modal-form" onSubmit={saveLine}><div className="po-modal-body">{error&&<div className="po-alert po-alert-error">{error}</div>}<div className="po-form-grid">

@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 
 namespace WMS.API.Models;
@@ -20,6 +21,19 @@ public partial class PurchaseOrder
     public long? CreatedBy { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    // Approval workflow fields
+    public DateTime? SubmittedAt { get; set; }
+
+    public long? ApprovedBy { get; set; }
+
+    public DateTime? ApprovedAt { get; set; }
+
+    public long? RejectedBy { get; set; }
+
+    public DateTime? RejectedAt { get; set; }
+
+    public string? RejectionReason { get; set; }
 
     public virtual AppUser? CreatedByNavigation { get; set; }
 

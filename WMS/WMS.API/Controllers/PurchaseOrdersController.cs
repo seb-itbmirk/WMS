@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using WMS.API.Data;
 using WMS.API.DTOs.PurchaseOrders;
 using WMS.API.Models;
@@ -17,6 +18,18 @@ namespace WMS.API.Controllers
         public PurchaseOrdersController(WmsDbContext context)
         {
             _context = context;
+        }
+
+        private bool TryGetCurrentUserId(out long userId)
+        {
+            return long.TryParse(
+                User.FindFirstValue(ClaimTypes.NameIdentifier),
+                out userId);
+        }
+
+        private static bool CanEdit(string status)
+        {
+            return status == "DRAFT" || status == "REJECTED";
         }
 
         // GET: api/purchase-orders
@@ -36,6 +49,12 @@ namespace WMS.API.Controllers
                     po.ExpectedDeliveryDate,
                     po.Status,
                     po.CreatedAt,
+                    po.SubmittedAt,
+                    po.ApprovedBy,
+                    po.ApprovedAt,
+                    po.RejectedBy,
+                    po.RejectedAt,
+                    po.RejectionReason,
                     LineCount = po.PurchaseOrderLines.Count
                 })
                 .ToListAsync();
@@ -95,6 +114,12 @@ namespace WMS.API.Controllers
                     po.ExpectedDeliveryDate,
                     po.Status,
                     po.CreatedAt,
+                    po.SubmittedAt,
+                    po.ApprovedBy,
+                    po.ApprovedAt,
+                    po.RejectedBy,
+                    po.RejectedAt,
+                    po.RejectionReason,
 
                     Lines = po.PurchaseOrderLines
                         .OrderBy(line => line.PoLineId)
@@ -178,6 +203,11 @@ namespace WMS.API.Controllers
                 });
             }
 
+            if (!TryGetCurrentUserId(out var currentUserId))
+            {
+                return Unauthorized(new { message = "Authenticated user ID is missing." });
+            }
+
             var poNumber = dto.PoNumber.Trim();
 
             var duplicate = await _context.PurchaseOrders
@@ -255,6 +285,7 @@ namespace WMS.API.Controllers
                     OrderDate = dto.OrderDate,
                     ExpectedDeliveryDate = dto.ExpectedDeliveryDate,
                     Status = "DRAFT",
+                    CreatedBy = currentUserId,
                     CreatedAt = DateTime.UtcNow
                 };
 
@@ -298,48 +329,34 @@ namespace WMS.API.Controllers
         }
 
         // POST: api/purchase-orders/1/release
+        // Kept for compatibility. A PO must now pass the approval workflow.
         [Authorize(Policy = "Permission:purchasing.manage")]
         [HttpPost("{id:long}/release")]
         public async Task<IActionResult> Release(long id)
         {
             var purchaseOrder = await _context.PurchaseOrders
-                .Include(po => po.PurchaseOrderLines)
                 .FirstOrDefaultAsync(po => po.PurchaseOrderId == id);
 
             if (purchaseOrder == null)
             {
-                return NotFound(new
+                return NotFound(new { message = "Purchase order not found." });
+            }
+
+            if (purchaseOrder.Status == "OPEN" ||
+                purchaseOrder.Status == "PARTIALLY_RECEIVED")
+            {
+                return Ok(new
                 {
-                    message = "Purchase order not found."
+                    message = "Purchase order is already released for receiving.",
+                    purchaseOrder.PurchaseOrderId,
+                    purchaseOrder.PoNumber,
+                    purchaseOrder.Status
                 });
             }
 
-            if (purchaseOrder.Status != "DRAFT")
+            return BadRequest(new
             {
-                return BadRequest(new
-                {
-                    message = "Only draft purchase orders can be released."
-                });
-            }
-
-            if (!purchaseOrder.PurchaseOrderLines.Any())
-            {
-                return BadRequest(new
-                {
-                    message = "Purchase order must contain at least one item before release."
-                });
-            }
-
-            purchaseOrder.Status = "OPEN";
-
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                message = "Purchase order released successfully.",
-                purchaseOrder.PurchaseOrderId,
-                purchaseOrder.PoNumber,
-                purchaseOrder.Status
+                message = "Purchase orders can no longer be released directly. Submit the PO for approval and have an authorized approver approve it."
             });
         }
 
@@ -361,11 +378,11 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (purchaseOrder.Status != "DRAFT")
+            if (!CanEdit(purchaseOrder.Status))
             {
                 return BadRequest(new
                 {
-                    message = "Only draft purchase orders can be updated."
+                    message = "Only draft or rejected purchase orders can be updated."
                 });
             }
 
@@ -457,11 +474,11 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (purchaseOrder.Status != "DRAFT")
+            if (!CanEdit(purchaseOrder.Status))
             {
                 return BadRequest(new
                 {
-                    message = "Items can only be added to a draft purchase order."
+                    message = "Items can only be added to a draft or rejected purchase order."
                 });
             }
 
@@ -546,11 +563,11 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (purchaseOrder.Status != "DRAFT")
+            if (!CanEdit(purchaseOrder.Status))
             {
                 return BadRequest(new
                 {
-                    message = "Only draft purchase order items can be updated."
+                    message = "Only items on draft or rejected purchase orders can be updated."
                 });
             }
 
@@ -642,11 +659,11 @@ namespace WMS.API.Controllers
                 });
             }
 
-            if (purchaseOrder.Status != "DRAFT")
+            if (!CanEdit(purchaseOrder.Status))
             {
                 return BadRequest(new
                 {
-                    message = "Items can only be removed from a draft purchase order."
+                    message = "Items can only be removed from a draft or rejected purchase order."
                 });
             }
 
@@ -671,5 +688,177 @@ namespace WMS.API.Controllers
                 message = "Purchase order item removed successfully."
             });
         }
+
+        // GET: api/purchase-orders/pending-approval
+        [Authorize(Policy = "Permission:purchasing.approve")]
+        [HttpGet("pending-approval")]
+        public async Task<IActionResult> GetPendingApproval()
+        {
+            var purchaseOrders = await _context.PurchaseOrders
+                .Where(po => po.Status == "PENDING_APPROVAL")
+                .OrderBy(po => po.SubmittedAt)
+                .Select(po => new
+                {
+                    po.PurchaseOrderId,
+                    po.PoNumber,
+                    po.SupplierId,
+                    SupplierName = po.Supplier.SupplierName,
+                    po.OrderDate,
+                    po.ExpectedDeliveryDate,
+                    po.CreatedBy,
+                    po.CreatedAt,
+                    po.SubmittedAt,
+                    LineCount = po.PurchaseOrderLines.Count,
+                    TotalAmount = po.PurchaseOrderLines.Sum(line =>
+                        (decimal?)((line.UnitCost ?? 0m) * line.OrderedQuantity)) ?? 0m
+                })
+                .ToListAsync();
+
+            return Ok(purchaseOrders);
+        }
+
+        // POST: api/purchase-orders/{id}/submit-for-approval
+        [Authorize(Policy = "Permission:purchasing.manage")]
+        [HttpPost("{id:long}/submit-for-approval")]
+        public async Task<IActionResult> SubmitForApproval(long id)
+        {
+            if (!TryGetCurrentUserId(out var currentUserId))
+                return Unauthorized(new { message = "Authenticated user ID is missing." });
+
+            var purchaseOrder = await _context.PurchaseOrders
+                .Include(po => po.PurchaseOrderLines)
+                .FirstOrDefaultAsync(po => po.PurchaseOrderId == id);
+
+            if (purchaseOrder == null)
+                return NotFound(new { message = "Purchase order not found." });
+
+            if (!CanEdit(purchaseOrder.Status))
+                return BadRequest(new { message = "Only draft or rejected purchase orders can be submitted for approval." });
+
+            if (!purchaseOrder.PurchaseOrderLines.Any())
+                return BadRequest(new { message = "A purchase order must contain at least one item before submission." });
+
+            if (purchaseOrder.CreatedBy.HasValue && purchaseOrder.CreatedBy.Value != currentUserId && purchaseOrder.Status == "DRAFT")
+                return Forbid();
+
+            purchaseOrder.Status = "PENDING_APPROVAL";
+            purchaseOrder.SubmittedAt = DateTime.UtcNow;
+            purchaseOrder.ApprovedBy = null;
+            purchaseOrder.ApprovedAt = null;
+            purchaseOrder.RejectedBy = null;
+            purchaseOrder.RejectedAt = null;
+            purchaseOrder.RejectionReason = null;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Purchase order submitted for approval.",
+                purchaseOrder.PurchaseOrderId,
+                purchaseOrder.PoNumber,
+                purchaseOrder.Status,
+                purchaseOrder.SubmittedAt
+            });
+        }
+
+        // POST: api/purchase-orders/{id}/approve
+        [Authorize(Policy = "Permission:purchasing.approve")]
+        [HttpPost("{id:long}/approve")]
+        public async Task<IActionResult> Approve(long id)
+        {
+            if (!TryGetCurrentUserId(out var currentUserId))
+                return Unauthorized(new { message = "Authenticated user ID is missing." });
+
+            var purchaseOrder = await _context.PurchaseOrders
+                .Include(po => po.PurchaseOrderLines)
+                .FirstOrDefaultAsync(po => po.PurchaseOrderId == id);
+
+            if (purchaseOrder == null)
+                return NotFound(new { message = "Purchase order not found." });
+
+            if (purchaseOrder.Status != "PENDING_APPROVAL")
+                return BadRequest(new { message = "Only purchase orders pending approval can be approved." });
+
+            if (!purchaseOrder.CreatedBy.HasValue)
+                return Conflict(new { message = "This purchase order has no recorded creator. Creator information must be corrected before approval." });
+
+            if (purchaseOrder.CreatedBy.Value == currentUserId)
+                return Forbid();
+
+            if (!purchaseOrder.PurchaseOrderLines.Any())
+                return BadRequest(new { message = "Purchase order must contain at least one item." });
+
+            purchaseOrder.Status = "OPEN";
+            purchaseOrder.ApprovedBy = currentUserId;
+            purchaseOrder.ApprovedAt = DateTime.UtcNow;
+            purchaseOrder.RejectedBy = null;
+            purchaseOrder.RejectedAt = null;
+            purchaseOrder.RejectionReason = null;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Purchase order approved and released for receiving.",
+                purchaseOrder.PurchaseOrderId,
+                purchaseOrder.PoNumber,
+                purchaseOrder.Status,
+                purchaseOrder.ApprovedBy,
+                purchaseOrder.ApprovedAt
+            });
+        }
+
+        // POST: api/purchase-orders/{id}/reject
+        [Authorize(Policy = "Permission:purchasing.approve")]
+        [HttpPost("{id:long}/reject")]
+        public async Task<IActionResult> Reject(long id, [FromBody] RejectPurchaseOrderRequest request)
+        {
+            if (!TryGetCurrentUserId(out var currentUserId))
+                return Unauthorized(new { message = "Authenticated user ID is missing." });
+
+            if (request == null || string.IsNullOrWhiteSpace(request.Reason))
+                return BadRequest(new { message = "A rejection reason is required." });
+
+            var purchaseOrder = await _context.PurchaseOrders
+                .FirstOrDefaultAsync(po => po.PurchaseOrderId == id);
+
+            if (purchaseOrder == null)
+                return NotFound(new { message = "Purchase order not found." });
+
+            if (purchaseOrder.Status != "PENDING_APPROVAL")
+                return BadRequest(new { message = "Only purchase orders pending approval can be rejected." });
+
+            if (!purchaseOrder.CreatedBy.HasValue)
+                return Conflict(new { message = "This purchase order has no recorded creator. Creator information must be corrected before rejection." });
+
+            if (purchaseOrder.CreatedBy.Value == currentUserId)
+                return Forbid();
+
+            purchaseOrder.Status = "REJECTED";
+            purchaseOrder.RejectedBy = currentUserId;
+            purchaseOrder.RejectedAt = DateTime.UtcNow;
+            purchaseOrder.RejectionReason = request.Reason.Trim();
+            purchaseOrder.ApprovedBy = null;
+            purchaseOrder.ApprovedAt = null;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Purchase order rejected.",
+                purchaseOrder.PurchaseOrderId,
+                purchaseOrder.PoNumber,
+                purchaseOrder.Status,
+                purchaseOrder.RejectedBy,
+                purchaseOrder.RejectedAt,
+                purchaseOrder.RejectionReason
+            });
+        }
+
+        public sealed class RejectPurchaseOrderRequest
+        {
+            public string Reason { get; set; } = string.Empty;
+        }
+
     }
 }

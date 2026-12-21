@@ -3,11 +3,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import api from '../../services/api'
 import './mobilereceiving.css'
 
-const getErrorMessage = (error) =>
+const getErrorMessage = error =>
     error?.response?.data?.message ||
     error?.response?.data?.title ||
     error?.message ||
     'Something went wrong. Please try again.'
+
+const getRemaining = line =>
+    Math.max(
+        Number(line.orderedQuantity || 0) -
+        Number(line.receivedQuantity || 0) -
+        Number(line.draftQuantity || 0),
+        0
+    )
+
+const today = () => new Date().toISOString().slice(0, 10)
 
 export default function MobileReceiving() {
     const [warehouses, setWarehouses] = useState([])
@@ -25,10 +35,17 @@ export default function MobileReceiving() {
     const [matchingLines, setMatchingLines] = useState([])
     const [selectedPoLine, setSelectedPoLine] = useState(null)
 
-    const [quantity, setQuantity] = useState('')
+    const [quantity, setQuantity] = useState('1')
     const [lotId, setLotId] = useState('')
-    const [inspectionStatus, setInspectionStatus] = useState('PENDING')
 
+    const [createNewLot, setCreateNewLot] = useState(false)
+    const [batchCode, setBatchCode] = useState('')
+    const [supplierBatchCode, setSupplierBatchCode] = useState('')
+    const [manufactureDate, setManufactureDate] = useState('')
+    const [expiryDate, setExpiryDate] = useState('')
+    const [lotRemarks, setLotRemarks] = useState('')
+
+    const [inspectionStatus, setInspectionStatus] = useState('PENDING')
     const [receiptLines, setReceiptLines] = useState([])
     const [deliveryReference, setDeliveryReference] = useState('')
 
@@ -82,13 +99,13 @@ export default function MobileReceiving() {
                 setWarehouseId('')
             }
 
-            setBins(Array.isArray(binResponse.data)
-                ? binResponse.data.filter(item => item.isActive)
-                : [])
+            setBins(
+                Array.isArray(binResponse.data)
+                    ? binResponse.data.filter(item => item.isActive)
+                    : []
+            )
 
-            setLots(Array.isArray(lotResponse.data)
-                ? lotResponse.data
-                : [])
+            setLots(Array.isArray(lotResponse.data) ? lotResponse.data : [])
 
             if (activeWarehouses.length === 0) {
                 setError('You do not have access to an active receiving warehouse.')
@@ -112,12 +129,18 @@ export default function MobileReceiving() {
         setScannedItem(null)
         setMatchingLines([])
         setSelectedPoLine(null)
-        setQuantity('')
+        setQuantity('1')
         setLotId('')
+        setCreateNewLot(false)
+        setBatchCode('')
+        setSupplierBatchCode('')
+        setManufactureDate('')
+        setExpiryDate('')
+        setLotRemarks('')
         setInspectionStatus('PENDING')
     }
 
-    const scanPurchaseOrder = async (event) => {
+    const scanPurchaseOrder = async event => {
         event.preventDefault()
 
         if (!poReference.trim()) {
@@ -146,7 +169,7 @@ export default function MobileReceiving() {
             }
 
             setPurchaseOrder(response.data.purchaseOrder)
-            setSuccess('Purchase order loaded successfully.')
+            setSuccess('Purchase order loaded. You can now scan its items.')
         } catch (err) {
             setError(getErrorMessage(err))
         } finally {
@@ -154,7 +177,7 @@ export default function MobileReceiving() {
         }
     }
 
-    const scanItem = async (event) => {
+    const scanItem = async event => {
         event.preventDefault()
 
         if (!purchaseOrder) {
@@ -191,7 +214,7 @@ export default function MobileReceiving() {
 
             if (result.requiresLineSelection) {
                 setMatchingLines(result.matchingLines || [])
-                setSuccess('Multiple PO lines match this item. Select the correct line.')
+                setSuccess('Select the matching purchase order line.')
             } else {
                 setSelectedPoLine(result.poLine)
                 setSuccess('Item matched to the purchase order.')
@@ -204,7 +227,7 @@ export default function MobileReceiving() {
             if (responseData?.requiresLineSelection) {
                 setScannedItem(responseData.item || null)
                 setMatchingLines(responseData.matchingLines || [])
-                setSuccess('Select the correct purchase order line.')
+                setSuccess('Select the matching purchase order line.')
             } else {
                 setError(getErrorMessage(err))
             }
@@ -213,7 +236,7 @@ export default function MobileReceiving() {
         }
     }
 
-    const selectPurchaseOrderLine = (line) => {
+    const selectPurchaseOrderLine = line => {
         setSelectedPoLine(line)
         setMatchingLines([])
         setSuccess(`PO line ${line.poLineId} selected.`)
@@ -224,13 +247,8 @@ export default function MobileReceiving() {
         setError('')
         setSuccess('')
 
-        if (warehouses.length === 0) {
-            setError('You do not have access to an active receiving warehouse.')
-            return
-        }
-
         if (!scannedItem || !selectedPoLine) {
-            setError('Scan an item and select its purchase order line first.')
+            setError('Scan an item and select its PO line first.')
             return
         }
 
@@ -247,79 +265,132 @@ export default function MobileReceiving() {
         const receivedQuantity = Number(quantity)
 
         if (!Number.isFinite(receivedQuantity) || receivedQuantity <= 0) {
-            setError('Enter a valid received quantity greater than zero.')
+            setError('Enter a valid quantity greater than zero.')
             return
         }
 
-        if (!lotId) {
-            setError('Select an inventory lot for this item.')
+        if (createNewLot) {
+            if (!batchCode.trim()) {
+                setError('Enter an internal batch code for the new lot.')
+                return
+            }
+
+            if (
+                manufactureDate &&
+                expiryDate &&
+                expiryDate < manufactureDate
+            ) {
+                setError('Expiry date cannot be earlier than manufacture date.')
+                return
+            }
+        } else if (!lotId) {
+            setError('Select an existing lot or choose to create a new lot.')
             return
         }
 
-        const selectedLot = availableLots.find(
-            lot => Number(lot.lotId) === Number(lotId)
-        )
+        const selectedLot = createNewLot
+            ? null
+            : availableLots.find(
+                lot => Number(lot.lotId) === Number(lotId)
+            )
 
-        if (!selectedLot) {
-            setError('The selected lot does not belong to the scanned item.')
+        if (!createNewLot && !selectedLot) {
+            setError('The selected lot does not belong to this item.')
             return
         }
 
-        const remainingQuantity =
-            Number(selectedPoLine.orderedQuantity || 0) -
-            Number(selectedPoLine.receivedQuantity || 0) -
-            Number(selectedPoLine.draftQuantity || 0)
+        const remainingQuantity = getRemaining(selectedPoLine)
 
         const alreadyAdded = receiptLines
-            .filter(line => Number(line.poLineId) === Number(selectedPoLine.poLineId))
-            .reduce((total, line) => total + Number(line.receivedQuantity), 0)
+            .filter(line =>
+                Number(line.poLineId) === Number(selectedPoLine.poLineId)
+            )
+            .reduce(
+                (total, line) => total + Number(line.receivedQuantity),
+                0
+            )
 
-        if (receivedQuantity + alreadyAdded > remainingQuantity) {
+        const availableQuantity = Math.max(
+            remainingQuantity - alreadyAdded,
+            0
+        )
+
+        if (receivedQuantity > availableQuantity) {
             setError(
-                `Quantity exceeds the remaining PO quantity of ${Math.max(
-                    remainingQuantity - alreadyAdded,
-                    0
-                )}.`
+                `Quantity exceeds the remaining PO quantity. Available: ${availableQuantity}.`
             )
             return
         }
 
-        const duplicateLine = receiptLines.some(line =>
+        const selectedBin = availableBins.find(
+            bin => Number(bin.binId) === Number(binId)
+        )
+
+        const lineLotKey = createNewLot
+            ? `NEW:${batchCode.trim().toUpperCase()}`
+            : `LOT:${lotId}`
+
+        const existingIndex = receiptLines.findIndex(line =>
             Number(line.poLineId) === Number(selectedPoLine.poLineId) &&
-            Number(line.lotId) === Number(lotId) &&
+            line.lotKey === lineLotKey &&
             Number(line.receivingBinId) === Number(binId)
         )
 
-        if (duplicateLine) {
-            setError('This PO line, lot, and bin combination is already in the receipt.')
-            return
+        if (existingIndex >= 0) {
+            setReceiptLines(current =>
+                current.map((line, index) =>
+                    index === existingIndex
+                        ? {
+                            ...line,
+                            receivedQuantity:
+                                Number(line.receivedQuantity) + receivedQuantity
+                        }
+                        : line
+                )
+            )
+        } else {
+            setReceiptLines(current => [
+                ...current,
+                {
+                    itemId: scannedItem.itemId,
+                    itemCode: scannedItem.itemCode,
+                    itemName: scannedItem.itemName,
+                    poLineId: selectedPoLine.poLineId,
+                    uomId: selectedPoLine.uomId,
+                    uomCode: selectedPoLine.uomCode,
+                    receivedQuantity,
+                    lotId: createNewLot ? 0 : Number(lotId),
+                    lotKey: lineLotKey,
+                    lotBatchCode: createNewLot
+                        ? batchCode.trim()
+                        : selectedLot.batchCode,
+                    batchCode: createNewLot ? batchCode.trim() : null,
+                    supplierBatchCode: createNewLot
+                        ? supplierBatchCode.trim() || null
+                        : null,
+                    manufactureDate: createNewLot
+                        ? manufactureDate || null
+                        : null,
+                    expiryDate: createNewLot
+                        ? expiryDate || null
+                        : null,
+                    remarks: createNewLot ? lotRemarks.trim() || null : null,
+                    receivingBinId: Number(binId),
+                    binCode: selectedBin?.binCode || '',
+                    inspectionStatus
+                }
+            ])
         }
 
-        setReceiptLines(current => [
-            ...current,
-            {
-                itemId: scannedItem.itemId,
-                itemCode: scannedItem.itemCode,
-                itemName: scannedItem.itemName,
-                poLineId: selectedPoLine.poLineId,
-                uomId: selectedPoLine.uomId,
-                uomCode: selectedPoLine.uomCode,
-                receivedQuantity,
-                lotId: Number(lotId),
-                lotBatchCode: selectedLot.batchCode,
-                receivingBinId: Number(binId),
-                binCode: availableBins.find(
-                    bin => Number(bin.binId) === Number(binId)
-                )?.binCode,
-                inspectionStatus
-            }
-        ])
-
         resetScannedItem()
-        setSuccess('Item added to the receiving list.')
+        setSuccess(
+            existingIndex >= 0
+                ? 'Repeated scan quantity added to the existing receipt line.'
+                : 'Item added to the receiving list.'
+        )
     }
 
-    const removeReceiptLine = (index) => {
+    const removeReceiptLine = index => {
         setReceiptLines(current =>
             current.filter((_, lineIndex) => lineIndex !== index)
         )
@@ -328,11 +399,6 @@ export default function MobileReceiving() {
     const saveReceipt = async () => {
         setError('')
         setSuccess('')
-
-        if (warehouses.length === 0) {
-            setError('You do not have access to an active receiving warehouse.')
-            return
-        }
 
         if (!purchaseOrder) {
             setError('Load a purchase order before saving.')
@@ -364,17 +430,22 @@ export default function MobileReceiving() {
                     itemId: line.itemId,
                     lotId: line.lotId,
                     poLineId: line.poLineId,
-                    receivedQuantity: line.receivedQuantity,
+                    receivedQuantity: Number(line.receivedQuantity),
                     uomId: line.uomId,
                     receivingBinId: line.receivingBinId,
-                    inspectionStatus: line.inspectionStatus
+                    batchCode: line.batchCode,
+                    supplierBatchCode: line.supplierBatchCode,
+                    manufactureDate: line.manufactureDate,
+                    expiryDate: line.expiryDate,
+                    inspectionStatus: line.inspectionStatus,
+                    remarks: line.remarks
                 }))
             }
 
             const response = await api.post('/goods-receipts', payload)
 
             setSuccess(
-                `Goods receipt ${response.data?.receiptNumber || receiptNumber} created successfully as a draft.`
+                `Goods receipt ${response.data?.receiptNumber || receiptNumber} saved successfully.`
             )
 
             setReceiptLines([])
@@ -382,12 +453,18 @@ export default function MobileReceiving() {
             setPoReference('')
             setDeliveryReference('')
             resetScannedItem()
+            await loadInitialData()
         } catch (err) {
             setError(getErrorMessage(err))
         } finally {
             setSaving(false)
         }
     }
+
+    const totalUnits = receiptLines.reduce(
+        (total, line) => total + Number(line.receivedQuantity),
+        0
+    )
 
     return (
         <main className="mobile-receiving">
@@ -421,14 +498,13 @@ export default function MobileReceiving() {
                         type="text"
                         value={`${warehouses[0].warehouseCode} - ${warehouses[0].warehouseName}`}
                         readOnly
-                        aria-readonly="true"
                     />
                 ) : (
                     <select
                         id="receiving-warehouse"
                         value={warehouseId}
                         onChange={event => setWarehouseId(event.target.value)}
-                        disabled={loading || !!purchaseOrder || warehouses.length === 0}
+                        disabled={loading || !!purchaseOrder}
                     >
                         <option value="">Select warehouse</option>
                         {warehouses.map(warehouse => (
@@ -440,20 +516,6 @@ export default function MobileReceiving() {
                             </option>
                         ))}
                     </select>
-                )}
-
-                {warehouses.length === 0 && !loading && (
-                    <p className="receiving-help">
-                        No active warehouse is available to your account.
-                        Contact your warehouse administrator if you believe this is incorrect.
-                    </p>
-                )}
-
-                {warehouses.length === 1 && (
-                    <p className="receiving-help">
-                        Your account has access to one warehouse. The receiving
-                        location is automatically selected.
-                    </p>
                 )}
 
                 <label htmlFor="receiving-bin">Receiving Bin</label>
@@ -496,7 +558,6 @@ export default function MobileReceiving() {
                                     placeholder="Scan or enter PO number"
                                     disabled={loading}
                                 />
-
                                 <button type="submit" disabled={loading}>
                                     Load PO
                                 </button>
@@ -506,7 +567,8 @@ export default function MobileReceiving() {
                         {purchaseOrder && (
                             <div className="receiving-detail">
                                 <strong>
-                                    {purchaseOrder.poNumber || purchaseOrder.purchaseOrderNumber}
+                                    {purchaseOrder.poNumber ||
+                                        purchaseOrder.purchaseOrderNumber}
                                 </strong>
                                 <span>
                                     Supplier: {purchaseOrder.supplierName || 'N/A'}
@@ -518,223 +580,331 @@ export default function MobileReceiving() {
                         )}
                     </section>
 
-                    <section className="receiving-card">
-                        <h2>3. Scan Items</h2>
+                    {purchaseOrder && (
+                        <>
+                            <section className="receiving-card">
+                                <h2>3. Scan Items</h2>
 
-                        <form onSubmit={scanItem}>
-                            <label htmlFor="item-barcode">Item Barcode</label>
+                                <form onSubmit={scanItem}>
+                                    <label htmlFor="item-barcode">Item Barcode</label>
+                                    <div className="receiving-input-row">
+                                        <input
+                                            id="item-barcode"
+                                            value={barcode}
+                                            onChange={event => setBarcode(event.target.value)}
+                                            placeholder="Scan item barcode"
+                                            disabled={loading}
+                                            autoComplete="off"
+                                        />
+                                        <button type="submit" disabled={loading}>
+                                            Scan
+                                        </button>
+                                    </div>
+                                </form>
 
-                            <div className="receiving-input-row">
-                                <input
-                                    id="item-barcode"
-                                    value={barcode}
-                                    onChange={event => setBarcode(event.target.value)}
-                                    placeholder="Scan or enter item barcode"
-                                    disabled={!purchaseOrder || loading}
-                                />
-
-                                <button
-                                    type="submit"
-                                    disabled={!purchaseOrder || loading}
-                                >
-                                    Scan Item
-                                </button>
-                            </div>
-                        </form>
-
-                        {scannedItem && (
-                            <div className="receiving-detail">
-                                <strong>{scannedItem.itemCode}</strong>
-                                <span>{scannedItem.itemName}</span>
-                                <span>
-                                    Barcode: {scannedItem.barcode || barcode || 'N/A'}
-                                </span>
-                            </div>
-                        )}
-
-                        {matchingLines.length > 0 && (
-                            <div className="receiving-line-selection">
-                                <h3>Select the matching PO line</h3>
-
-                                {matchingLines.map(line => (
-                                    <button
-                                        type="button"
-                                        className="receiving-option"
-                                        key={line.poLineId}
-                                        onClick={() => selectPurchaseOrderLine(line)}
-                                    >
-                                        <strong>PO Line #{line.poLineId}</strong>
+                                {scannedItem && (
+                                    <div className="receiving-detail">
+                                        <strong>{scannedItem.itemCode}</strong>
+                                        <span>{scannedItem.itemName}</span>
                                         <span>
-                                            Ordered: {line.orderedQuantity} {line.uomCode}
+                                            Barcode: {scannedItem.barcode || 'N/A'}
                                         </span>
-                                        <span>
-                                            Received: {line.receivedQuantity}
-                                        </span>
-                                        <span>
-                                            Draft: {line.draftQuantity}
-                                        </span>
-                                        <span>
-                                            Remaining: {
-                                                Number(line.orderedQuantity) -
-                                                Number(line.receivedQuantity) -
-                                                Number(line.draftQuantity)
-                                            }
-                                        </span>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-
-                        {selectedPoLine && (
-                            <div className="receiving-item-entry">
-                                <h3>Receiving Details</h3>
-
-                                <div className="receiving-detail">
-                                    <strong>PO Line #{selectedPoLine.poLineId}</strong>
-                                    <span>
-                                        UOM: {selectedPoLine.uomCode || selectedPoLine.uomId}
-                                    </span>
-                                    <span>
-                                        Remaining: {
-                                            Number(selectedPoLine.orderedQuantity) -
-                                            Number(selectedPoLine.receivedQuantity) -
-                                            Number(selectedPoLine.draftQuantity)
-                                        }
-                                    </span>
-                                </div>
-
-                                <label htmlFor="received-quantity">
-                                    Actual Received Quantity
-                                </label>
-                                <input
-                                    id="received-quantity"
-                                    type="number"
-                                    min="0.000001"
-                                    step="0.000001"
-                                    value={quantity}
-                                    onChange={event => setQuantity(event.target.value)}
-                                    placeholder="Enter quantity"
-                                />
-
-                                <label htmlFor="inventory-lot">Inventory Lot</label>
-                                <select
-                                    id="inventory-lot"
-                                    value={lotId}
-                                    onChange={event => setLotId(event.target.value)}
-                                >
-                                    <option value="">Select existing lot</option>
-                                    {availableLots.map(lot => (
-                                        <option key={lot.lotId} value={lot.lotId}>
-                                            {lot.batchCode || `Lot #${lot.lotId}`}
-                                            {lot.expiryDate
-                                                ? ` - Expiry: ${String(lot.expiryDate).slice(0, 10)}`
-                                                : ''}
-                                        </option>
-                                    ))}
-                                </select>
-
-                                {availableLots.length === 0 && (
-                                    <p className="receiving-help">
-                                        No existing inventory lots are registered for this item.
-                                        This screen currently requires an existing lot.
-                                    </p>
+                                    </div>
                                 )}
 
-                                <label htmlFor="inspection-status">
-                                    Inspection Status
-                                </label>
-                                <select
-                                    id="inspection-status"
-                                    value={inspectionStatus}
-                                    onChange={event => setInspectionStatus(event.target.value)}
-                                >
-                                    <option value="PENDING">Pending</option>
-                                    <option value="QUARANTINED">Quarantined</option>
-                                </select>
+                                {matchingLines.length > 0 && (
+                                    <div className="receiving-line-selection">
+                                        <h3>Select the matching PO line</h3>
 
-                                <button
-                                    type="button"
-                                    onClick={addReceiptLine}
-                                    disabled={availableLots.length === 0}
-                                >
-                                    Add Item to Receipt
-                                </button>
-                            </div>
-                        )}
-                    </section>
+                                        {matchingLines.map(line => (
+                                            <button
+                                                type="button"
+                                                className="receiving-option"
+                                                key={line.poLineId}
+                                                onClick={() =>
+                                                    selectPurchaseOrderLine(line)
+                                                }
+                                            >
+                                                <strong>PO Line #{line.poLineId}</strong>
+                                                <span>
+                                                    Ordered: {line.orderedQuantity} {line.uomCode}
+                                                </span>
+                                                <span>
+                                                    Received: {line.receivedQuantity}
+                                                </span>
+                                                <span>
+                                                    Remaining: {getRemaining(line)}
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
 
-                    <section className="receiving-card">
-                        <h2>4. Delivery Information</h2>
+                                {selectedPoLine && (
+                                    <div className="receiving-item-entry">
+                                        <h3>Receiving Details</h3>
 
-                        <label htmlFor="delivery-reference">
-                            Delivery Note / ASN Reference
-                        </label>
-                        <input
-                            id="delivery-reference"
-                            value={deliveryReference}
-                            onChange={event => setDeliveryReference(event.target.value)}
-                            placeholder="Enter delivery note or ASN number"
-                        />
-                    </section>
-
-                    <section className="receiving-card">
-                        <h2>5. Receipt Items ({receiptLines.length})</h2>
-
-                        {receiptLines.length === 0 ? (
-                            <p className="receiving-empty">
-                                No items have been added yet.
-                            </p>
-                        ) : (
-                            <div className="receiving-items">
-                                {receiptLines.map((line, index) => (
-                                    <article
-                                        className="receiving-item"
-                                        key={`${line.poLineId}-${line.lotId}-${line.receivingBinId}-${index}`}
-                                    >
-                                        <div>
-                                            <strong>{line.itemCode}</strong>
-                                            <span>{line.itemName}</span>
+                                        <div className="receiving-detail">
+                                            <strong>
+                                                PO Line #{selectedPoLine.poLineId}
+                                            </strong>
                                             <span>
-                                                PO Line: #{line.poLineId}
+                                                UOM: {selectedPoLine.uomCode ||
+                                                    selectedPoLine.uomId}
                                             </span>
                                             <span>
-                                                Quantity: {line.receivedQuantity} {line.uomCode}
+                                                Ordered: {selectedPoLine.orderedQuantity}
                                             </span>
                                             <span>
-                                                Lot: {line.lotBatchCode || line.lotId}
+                                                Previously received: {
+                                                    selectedPoLine.receivedQuantity
+                                                }
                                             </span>
-                                            <span>Bin: {line.binCode}</span>
                                             <span>
-                                                Inspection: {line.inspectionStatus}
+                                                Remaining before this receipt: {
+                                                    Math.max(
+                                                        getRemaining(selectedPoLine) -
+                                                        receiptLines
+                                                            .filter(line =>
+                                                                Number(line.poLineId) ===
+                                                                Number(selectedPoLine.poLineId)
+                                                            )
+                                                            .reduce(
+                                                                (sum, line) =>
+                                                                    sum + Number(line.receivedQuantity),
+                                                                0
+                                                            ),
+                                                        0
+                                                    )
+                                                }
                                             </span>
                                         </div>
 
+                                        <label htmlFor="received-quantity">
+                                            Actual Received Quantity
+                                        </label>
+                                        <input
+                                            id="received-quantity"
+                                            type="number"
+                                            min="0.000001"
+                                            step="0.000001"
+                                            value={quantity}
+                                            onChange={event =>
+                                                setQuantity(event.target.value)
+                                            }
+                                        />
+
+                                        <label htmlFor="lot-choice">
+                                            Inventory Lot
+                                        </label>
+                                        <select
+                                            id="lot-choice"
+                                            value={createNewLot ? 'NEW' : lotId}
+                                            onChange={event => {
+                                                if (event.target.value === 'NEW') {
+                                                    setCreateNewLot(true)
+                                                    setLotId('')
+                                                } else {
+                                                    setCreateNewLot(false)
+                                                    setLotId(event.target.value)
+                                                }
+                                            }}
+                                        >
+                                            <option value="">Select existing lot</option>
+                                            {availableLots.map(lot => (
+                                                <option
+                                                    key={lot.lotId}
+                                                    value={lot.lotId}
+                                                >
+                                                    {lot.batchCode ||
+                                                        `Lot #${lot.lotId}`}
+                                                </option>
+                                            ))}
+                                            <option value="NEW">
+                                                + Create New Supplier Lot
+                                            </option>
+                                        </select>
+
+                                        {createNewLot && (
+                                            <div className="receiving-new-lot">
+                                                <h3>New Lot Information</h3>
+
+                                                <label htmlFor="batch-code">
+                                                    Internal Batch Code
+                                                </label>
+                                                <input
+                                                    id="batch-code"
+                                                    value={batchCode}
+                                                    onChange={event =>
+                                                        setBatchCode(event.target.value)
+                                                    }
+                                                    placeholder="Enter unique batch code"
+                                                />
+
+                                                <label htmlFor="supplier-batch-code">
+                                                    Supplier Batch Code
+                                                </label>
+                                                <input
+                                                    id="supplier-batch-code"
+                                                    value={supplierBatchCode}
+                                                    onChange={event =>
+                                                        setSupplierBatchCode(event.target.value)
+                                                    }
+                                                    placeholder="Supplier's batch / lot number"
+                                                />
+
+                                                <label htmlFor="manufacture-date">
+                                                    Manufacture Date
+                                                </label>
+                                                <input
+                                                    id="manufacture-date"
+                                                    type="date"
+                                                    value={manufactureDate}
+                                                    max={expiryDate || undefined}
+                                                    onChange={event =>
+                                                        setManufactureDate(event.target.value)
+                                                    }
+                                                />
+
+                                                <label htmlFor="expiry-date">
+                                                    Expiry Date
+                                                </label>
+                                                <input
+                                                    id="expiry-date"
+                                                    type="date"
+                                                    value={expiryDate}
+                                                    min={manufactureDate || undefined}
+                                                    onChange={event =>
+                                                        setExpiryDate(event.target.value)
+                                                    }
+                                                />
+
+                                                <label htmlFor="lot-remarks">
+                                                    Lot Remarks
+                                                </label>
+                                                <textarea
+                                                    id="lot-remarks"
+                                                    value={lotRemarks}
+                                                    onChange={event =>
+                                                        setLotRemarks(event.target.value)
+                                                    }
+                                                    rows="2"
+                                                    placeholder="Optional lot notes"
+                                                />
+                                            </div>
+                                        )}
+
+                                        <label htmlFor="inspection-status">
+                                            Inspection Status
+                                        </label>
+                                        <select
+                                            id="inspection-status"
+                                            value={inspectionStatus}
+                                            onChange={event =>
+                                                setInspectionStatus(event.target.value)
+                                            }
+                                        >
+                                            <option value="PENDING">Pending</option>
+                                            <option value="QUARANTINED">Quarantined</option>
+                                        </select>
+
                                         <button
                                             type="button"
-                                            className="receiving-remove-button"
-                                            onClick={() => removeReceiptLine(index)}
+                                            onClick={addReceiptLine}
                                         >
-                                            Remove
+                                            Add Item to Receipt
                                         </button>
-                                    </article>
-                                ))}
-                            </div>
-                        )}
+                                    </div>
+                                )}
+                            </section>
 
-                        <button
-                            type="button"
-                            className="receiving-save-button"
-                            onClick={saveReceipt}
-                            disabled={saving || receiptLines.length === 0}
-                        >
-                            {saving ? 'Saving Receipt...' : 'Save Goods Receipt Draft'}
-                        </button>
+                            <section className="receiving-card">
+                                <h2>4. Delivery Information</h2>
+                                <label htmlFor="delivery-reference">
+                                    Delivery Note / ASN Reference
+                                </label>
+                                <input
+                                    id="delivery-reference"
+                                    value={deliveryReference}
+                                    onChange={event =>
+                                        setDeliveryReference(event.target.value)
+                                    }
+                                    placeholder="Enter delivery note or ASN number"
+                                />
+                            </section>
 
-                        <p className="receiving-help">
-                            Saving creates a draft goods receipt. Inventory is not
-                            posted by this action.
-                        </p>
-                    </section>
+                            <section className="receiving-card">
+                                <h2>5. Receipt Items ({receiptLines.length})</h2>
+
+                                <div className="receiving-detail">
+                                    <strong>Total units: {totalUnits}</strong>
+                                </div>
+
+                                {receiptLines.length === 0 ? (
+                                    <p className="receiving-empty">
+                                        No items have been added yet.
+                                    </p>
+                                ) : (
+                                    <div className="receiving-items">
+                                        {receiptLines.map((line, index) => (
+                                            <article
+                                                className="receiving-item"
+                                                key={`${line.poLineId}-${line.lotKey}-${line.receivingBinId}`}
+                                            >
+                                                <div>
+                                                    <strong>{line.itemCode}</strong>
+                                                    <span>{line.itemName}</span>
+                                                    <span>
+                                                        PO Line: #{line.poLineId}
+                                                    </span>
+                                                    <span>
+                                                        Quantity: {line.receivedQuantity} {line.uomCode}
+                                                    </span>
+                                                    <span>
+                                                        Lot: {line.lotBatchCode}
+                                                    </span>
+                                                    {line.supplierBatchCode && (
+                                                        <span>
+                                                            Supplier Batch: {line.supplierBatchCode}
+                                                        </span>
+                                                    )}
+                                                    <span>Bin: {line.binCode}</span>
+                                                    <span>
+                                                        Inspection: {line.inspectionStatus}
+                                                    </span>
+                                                </div>
+
+                                                <button
+                                                    type="button"
+                                                    className="receiving-remove-button"
+                                                    onClick={() => removeReceiptLine(index)}
+                                                >
+                                                    Remove
+                                                </button>
+                                            </article>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <button
+                                    type="button"
+                                    className="receiving-save-button"
+                                    onClick={saveReceipt}
+                                    disabled={saving || receiptLines.length === 0}
+                                >
+                                    {saving
+                                        ? 'Saving Receipt...'
+                                        : 'Save Goods Receipt'}
+                                </button>
+
+                                <p className="receiving-help">
+                                    The authenticated user is recorded by the API
+                                    as the receiver. Saving creates a draft receipt;
+                                    inventory is posted through the posting workflow.
+                                </p>
+                            </section>
+                        </>
+                    )}
                 </>
             )}
 
