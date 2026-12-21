@@ -708,6 +708,7 @@ namespace WMS.API.Controllers
                     po.CreatedBy,
                     po.CreatedAt,
                     po.SubmittedAt,
+                    po.Status,
                     LineCount = po.PurchaseOrderLines.Count,
                     TotalAmount = po.PurchaseOrderLines.Sum(line =>
                         (decimal?)((line.UnitCost ?? 0m) * line.OrderedQuantity)) ?? 0m
