@@ -35,11 +35,22 @@ public partial class PurchaseOrder
 
     public string? RejectionReason { get; set; }
 
+    // Receiving cycle tracking
+    public int ReceivingCycle { get; set; } = 1;
+
+    // Navigation properties
     public virtual AppUser? CreatedByNavigation { get; set; }
 
-    public virtual ICollection<GoodsReceipt> GoodsReceipts { get; set; } = new List<GoodsReceipt>();
+    public virtual ICollection<GoodsReceipt> GoodsReceipts { get; set; }
+        = new List<GoodsReceipt>();
 
-    public virtual ICollection<PurchaseOrderLine> PurchaseOrderLines { get; set; } = new List<PurchaseOrderLine>();
+    public virtual ICollection<PurchaseOrderLine> PurchaseOrderLines { get; set; }
+        = new List<PurchaseOrderLine>();
+
+    public virtual ICollection<PurchaseOrderReactivationRequest>
+        ReactivationRequests
+    { get; set; }
+        = new List<PurchaseOrderReactivationRequest>();
 
     public virtual Supplier Supplier { get; set; } = null!;
 }

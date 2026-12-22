@@ -42,6 +42,8 @@ public partial class WmsDbContext : DbContext
 
     public virtual DbSet<Item> Items { get; set; }
 
+    public virtual DbSet<PurchaseOrderReactivationRequest> PurchaseOrderReactivationRequests { get; set; }
+
     public virtual DbSet<Dispatch> Dispatches { get; set; }
 
     public virtual DbSet<ItemBarcode> ItemBarcodes { get; set; }
@@ -165,6 +167,64 @@ public partial class WmsDbContext : DbContext
                 .HasMaxLength(80)
                 .HasColumnName("username");
 
+            modelBuilder.Entity<PurchaseOrderReactivationRequest>(entity =>
+            {
+                entity.HasKey(e => e.RequestId)
+                    .HasName("purchase_order_reactivation_requests_pkey");
+
+                entity.ToTable("purchase_order_reactivation_requests");
+
+                entity.Property(e => e.RequestId)
+                    .HasColumnName("request_id");
+
+                entity.Property(e => e.PurchaseOrderId)
+                    .HasColumnName("purchase_order_id");
+
+                entity.Property(e => e.FromCycle)
+                    .HasColumnName("from_cycle");
+
+                entity.Property(e => e.ToCycle)
+                    .HasColumnName("to_cycle");
+
+                entity.Property(e => e.RequestedBy)
+                    .HasColumnName("requested_by");
+
+                entity.Property(e => e.RequestedAt)
+                    .HasColumnName("requested_at");
+
+                entity.Property(e => e.Reason)
+                    .HasMaxLength(1000)
+                    .HasColumnName("reason");
+
+                entity.Property(e => e.Status)
+                    .HasMaxLength(20)
+                    .HasColumnName("status");
+
+                entity.Property(e => e.DecidedBy)
+                    .HasColumnName("decided_by");
+
+                entity.Property(e => e.DecidedAt)
+                    .HasColumnName("decided_at");
+
+                entity.Property(e => e.DecisionRemarks)
+                    .HasMaxLength(1000)
+                    .HasColumnName("decision_remarks");
+
+                entity.HasOne(e => e.PurchaseOrder)
+                    .WithMany(e => e.ReactivationRequests)
+                    .HasForeignKey(e => e.PurchaseOrderId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.RequestedByNavigation)
+                    .WithMany()
+                    .HasForeignKey(e => e.RequestedBy)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(e => e.DecidedByNavigation)
+                    .WithMany()
+                    .HasForeignKey(e => e.DecidedBy)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
 
             // WAREHOUSE PROCESSES
             modelBuilder.Entity<WarehouseProcess>(entity =>
@@ -1852,6 +1912,8 @@ public partial class WmsDbContext : DbContext
             entity.Property(e => e.OrderDate)
                 .HasDefaultValueSql("CURRENT_DATE")
                 .HasColumnName("order_date");
+            entity.Property(e => e.ReceivingCycle)
+                .HasColumnName("receiving_cycle");
             entity.Property(e => e.PoNumber)
                 .HasMaxLength(50)
                 .HasColumnName("po_number");

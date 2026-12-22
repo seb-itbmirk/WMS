@@ -1,4 +1,5 @@
-﻿using System;
+﻿
+using System;
 using System.Collections.Generic;
 
 namespace WMS.API.Models;
@@ -21,11 +22,17 @@ public partial class GoodsReceipt
 
     public long? ReceivedBy { get; set; }
 
-    public virtual ICollection<GoodsReceiptLine> GoodsReceiptLines { get; set; } = new List<GoodsReceiptLine>();
+    // Receiving cycle tracking
+    public int ReceivingCycle { get; set; } = 1;
+
+    // Navigation properties
+    public virtual ICollection<GoodsReceiptLine> GoodsReceiptLines { get; set; }
+        = new List<GoodsReceiptLine>();
 
     public virtual PurchaseOrder? PurchaseOrder { get; set; }
 
-    public virtual ICollection<QualityInspection> QualityInspections { get; set; } = new List<QualityInspection>();
+    public virtual ICollection<QualityInspection> QualityInspections { get; set; }
+        = new List<QualityInspection>();
 
     public virtual AppUser? ReceivedByNavigation { get; set; }
 
