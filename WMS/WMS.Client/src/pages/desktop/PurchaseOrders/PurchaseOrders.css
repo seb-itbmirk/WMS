@@ -1,12 +1,138 @@
-/* Purchase order approval workflow */
-.po-status-pending{background:#fff0d9;color:#9a6415}
-.po-view-tabs{display:flex;gap:8px;margin:0 0 16px;border-bottom:1px solid #e7ece9}
-.po-view-tabs button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:#6f7d74;font:inherit;font-size:13px;font-weight:650;cursor:pointer}
-.po-view-tabs button.active{border-bottom-color:#244b3c;color:#244b3c}
-.po-view-tabs button span{display:inline-flex;min-width:20px;height:20px;align-items:center;justify-content:center;padding:0 6px;border-radius:12px;background:#edf1ee;color:#43584b;font-size:11px}
-.po-approval-actions{flex-wrap:wrap}
-.po-rejection-detail{grid-column:1/-1;padding-top:12px;border-top:1px solid #e5ebe7}
-.po-rejection-detail strong{color:#a33a3a}
-.po-form-group textarea{display:block;width:100%;min-height:110px;padding:10px 11px;border:1px solid #dce4df;border-radius:7px;resize:vertical;color:#34483d;font:inherit;font-size:13px}
-.po-form-group textarea:focus{outline:none;border-color:#47745f;box-shadow:0 0 0 3px rgba(36,75,60,.08)}
-@media(max-width:600px){.po-view-tabs{overflow-x:auto}.po-view-tabs button{white-space:nowrap}.po-approval-actions{flex-direction:column-reverse}.po-approval-actions button{width:100%}.po-rejection-detail{grid-column:auto}}
+
+/* =====================================================
+   PURCHASE ORDER REUSE / REACTIVATION
+===================================================== */
+
+.po-summary-grid {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.po-status-received {
+    background: #e5f3e9;
+    color: #28633d;
+}
+
+.po-history-reason {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid #e1e9e4;
+    border-radius: 8px;
+    background: #f8faf9;
+}
+
+.po-history-reason strong {
+    color: #244b3c;
+    font-size: 13px;
+}
+
+.po-history-reason p {
+    margin: 7px 0 0;
+    color: #637269;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.po-history-reason b {
+    color: #34483d;
+}
+
+.po-form-group small {
+    display: block;
+    margin-top: 5px;
+    color: #7a8980;
+    font-size: 11px;
+}
+
+.po-view-tabs {
+    flex-wrap: wrap;
+}
+
+.po-approval-actions {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+    .po-view-tabs {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+    }
+
+    .po-view-tabs button {
+        white-space: nowrap;
+    }
+}
+
+/* =====================================================
+   PURCHASE ORDER VIEW TABS
+===================================================== */
+
+.po-view-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+    padding: 6px;
+    background: #f1f5f2;
+    border: 1px solid #e1e9e3;
+    border-radius: 10px;
+}
+
+.po-view-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 17px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: #52645a;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.po-view-tabs button:hover {
+    background: #e5ece7;
+    color: #245b40;
+}
+
+.po-view-tabs button.active {
+    background: #ffffff;
+    color: #245b40;
+    border-color: #d9e5dc;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
+}
+
+.po-view-tabs button span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 6px;
+    border-radius: 20px;
+    background: #e1eae4;
+    color: #315b43;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.po-view-tabs button.active span {
+    background: #245b40;
+    color: #ffffff;
+}
+
+@media (max-width: 700px) {
+    .po-view-tabs {
+        gap: 5px;
+        padding: 5px;
+    }
+
+    .po-view-tabs button {
+        padding: 9px 12px;
+        font-size: 12px;
+    }
+}

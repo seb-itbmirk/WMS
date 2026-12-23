@@ -12,6 +12,9 @@ public partial class PurchaseOrder
 
     public long SupplierId { get; set; }
 
+    // Required destination warehouse
+    public long WarehouseId { get; set; }
+
     public DateOnly OrderDate { get; set; }
 
     public DateOnly? ExpectedDeliveryDate { get; set; }
@@ -41,6 +44,10 @@ public partial class PurchaseOrder
     // Navigation properties
     public virtual AppUser? CreatedByNavigation { get; set; }
 
+    public virtual Supplier Supplier { get; set; } = null!;
+
+    public virtual Warehouse Warehouse { get; set; } = null!;
+
     public virtual ICollection<GoodsReceipt> GoodsReceipts { get; set; }
         = new List<GoodsReceipt>();
 
@@ -51,6 +58,4 @@ public partial class PurchaseOrder
         ReactivationRequests
     { get; set; }
         = new List<PurchaseOrderReactivationRequest>();
-
-    public virtual Supplier Supplier { get; set; } = null!;
 }

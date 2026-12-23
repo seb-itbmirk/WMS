@@ -72,6 +72,7 @@ namespace WMS.API.Controllers
                     po.OrderDate,
                     po.ExpectedDeliveryDate,
                     po.Status,
+                    po.ReceivingCycle,
                     po.CreatedAt,
 
                     Lines = po.PurchaseOrderLines
@@ -96,6 +97,7 @@ namespace WMS.API.Controllers
                             ReceivedQuantity =
                                 line.GoodsReceiptLines
                                     .Where(receiptLine =>
+                                        receiptLine.Receipt.ReceivingCycle == po.ReceivingCycle &&
                                         receiptLine.Receipt.Status == "POSTED")
                                     .Sum(receiptLine =>
                                         (decimal?)receiptLine.ReceivedQuantity)
@@ -104,6 +106,7 @@ namespace WMS.API.Controllers
                             DraftQuantity =
                                 line.GoodsReceiptLines
                                     .Where(receiptLine =>
+                                        receiptLine.Receipt.ReceivingCycle == po.ReceivingCycle &&
                                         receiptLine.Receipt.Status == "DRAFT")
                                     .Sum(receiptLine =>
                                         (decimal?)receiptLine.ReceivedQuantity)
@@ -212,6 +215,7 @@ namespace WMS.API.Controllers
                     purchaseOrder.OrderDate,
                     purchaseOrder.ExpectedDeliveryDate,
                     purchaseOrder.Status,
+                    purchaseOrder.ReceivingCycle,
                     purchaseOrder.CreatedAt,
 
                     Lines = lines,
@@ -283,7 +287,8 @@ namespace WMS.API.Controllers
                 {
                     po.PurchaseOrderId,
                     po.PoNumber,
-                    po.Status
+                    po.Status,
+                    po.ReceivingCycle
                 })
                 .FirstOrDefaultAsync();
 
@@ -388,6 +393,7 @@ namespace WMS.API.Controllers
                     ReceivedQuantity =
                         line.GoodsReceiptLines
                             .Where(receiptLine =>
+                                receiptLine.Receipt.ReceivingCycle == purchaseOrder.ReceivingCycle &&
                                 receiptLine.Receipt.Status == "POSTED")
                             .Sum(receiptLine =>
                                 (decimal?)receiptLine.ReceivedQuantity)
@@ -396,6 +402,7 @@ namespace WMS.API.Controllers
                     DraftQuantity =
                         line.GoodsReceiptLines
                             .Where(receiptLine =>
+                                receiptLine.Receipt.ReceivingCycle == purchaseOrder.ReceivingCycle &&
                                 receiptLine.Receipt.Status == "DRAFT")
                             .Sum(receiptLine =>
                                 (decimal?)receiptLine.ReceivedQuantity)
@@ -490,7 +497,8 @@ namespace WMS.API.Controllers
                 purchaseOrder = new
                 {
                     purchaseOrder.PurchaseOrderId,
-                    purchaseOrder.PoNumber
+                    purchaseOrder.PoNumber,
+                    purchaseOrder.ReceivingCycle
                 },
 
                 barcode = new

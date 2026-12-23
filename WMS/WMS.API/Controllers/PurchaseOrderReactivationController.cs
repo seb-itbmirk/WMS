@@ -15,8 +15,7 @@ namespace WMS.API.Controllers
     {
         private readonly WmsDbContext _context;
 
-        public PurchaseOrderReactivationController(
-            WmsDbContext context)
+        public PurchaseOrderReactivationController(WmsDbContext context)
         {
             _context = context;
         }
@@ -40,12 +39,10 @@ namespace WMS.API.Controllers
             [FromBody] RequestReactivationDto request)
         {
             if (!TryGetCurrentUserId(out var currentUserId))
-            {
                 return Unauthorized(new
                 {
                     message = "Authenticated user ID is missing."
                 });
-            }
 
             if (request == null ||
                 string.IsNullOrWhiteSpace(request.Reason))
@@ -59,54 +56,104 @@ namespace WMS.API.Controllers
             var reason = request.Reason.Trim();
 
             if (reason.Length > 1000)
-            {
                 return BadRequest(new
                 {
                     message = "The reason cannot exceed 1000 characters."
                 });
-            }
 
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable);
 
             var purchaseOrder = await _context.PurchaseOrders
+                .Include(po => po.PurchaseOrderLines)
                 .FirstOrDefaultAsync(po =>
                     po.PurchaseOrderId == purchaseOrderId);
 
             if (purchaseOrder == null)
-            {
                 return NotFound(new
                 {
                     message = "Purchase order not found."
                 });
-            }
 
             if (purchaseOrder.Status != "CLOSED")
-            {
                 return Conflict(new
                 {
-                    message =
-                        "Only fully received and closed purchase orders can be reactivated.",
+                    message = "Only closed purchase orders can be reactivated.",
                     purchaseOrder.PoNumber,
                     purchaseOrder.Status
                 });
-            }
 
-            var pendingRequestExists =
-                await _context.PurchaseOrderReactivationRequests
-                    .AnyAsync(r =>
-                        r.PurchaseOrderId == purchaseOrderId &&
-                        r.Status == "PENDING");
+            if (!purchaseOrder.PurchaseOrderLines.Any())
+                return Conflict(new
+                {
+                    message = "The purchase order has no lines to receive."
+                });
 
-            if (pendingRequestExists)
-            {
+            var pendingExists = await _context
+                .PurchaseOrderReactivationRequests
+                .AnyAsync(r =>
+                    r.PurchaseOrderId == purchaseOrderId &&
+                    r.Status == "PENDING");
+
+            if (pendingExists)
+                return Conflict(new
+                {
+                    message = "A reactivation request is already pending."
+                });
+
+            // Verify that every PO line was fully received
+            // during the current receiving cycle.
+            var lineIds = purchaseOrder.PurchaseOrderLines
+                .Select(line => line.PoLineId)
+                .ToList();
+
+            var receivedQuantities = await _context.GoodsReceiptLines
+                .Where(line =>
+                    line.PoLineId.HasValue &&
+                    lineIds.Contains(line.PoLineId.Value) &&
+                    line.Receipt.PurchaseOrderId == purchaseOrderId &&
+                    line.Receipt.ReceivingCycle == purchaseOrder.ReceivingCycle &&
+                    line.Receipt.Status == "POSTED")
+                .GroupBy(line => line.PoLineId)
+                .Select(group => new
+                {
+                    PoLineId = group.Key,
+                    ReceivedQuantity = group.Sum(
+                        line => line.ReceivedQuantity)
+                })
+                .ToListAsync();
+
+            var receivedLookup = receivedQuantities
+                .ToDictionary(
+                    x => x.PoLineId!.Value,
+                    x => x.ReceivedQuantity);
+
+            var incompleteLines = purchaseOrder.PurchaseOrderLines
+                .Where(line =>
+                    !receivedLookup.TryGetValue(
+                        line.PoLineId, out var received) ||
+                    received < line.OrderedQuantity)
+                .Select(line => new
+                {
+                    line.PoLineId,
+                    line.ItemId,
+                    line.OrderedQuantity,
+                    ReceivedQuantity =
+                        receivedLookup.TryGetValue(
+                            line.PoLineId, out var received)
+                            ? received
+                            : 0m
+                })
+                .ToList();
+
+            if (incompleteLines.Any())
                 return Conflict(new
                 {
                     message =
-                        "A reactivation request is already pending for this purchase order."
+                        "The purchase order cannot be reused because not all ordered quantities have been received.",
+                    incompleteLines
                 });
-            }
 
             var reactivationRequest =
                 new PurchaseOrderReactivationRequest
@@ -131,15 +178,15 @@ namespace WMS.API.Controllers
                 message =
                     "Purchase order reactivation request submitted successfully.",
 
-                reactivationRequest.RequestId,
-                reactivationRequest.PurchaseOrderId,
-                purchaseOrder.PoNumber,
-                reactivationRequest.FromCycle,
-                reactivationRequest.ToCycle,
-                reactivationRequest.RequestedBy,
-                reactivationRequest.RequestedAt,
-                reactivationRequest.Reason,
-                reactivationRequest.Status
+                RequestId = reactivationRequest.RequestId,
+                PurchaseOrderId = purchaseOrder.PurchaseOrderId,
+                PoNumber = purchaseOrder.PoNumber,
+                FromCycle = reactivationRequest.FromCycle,
+                ToCycle = reactivationRequest.ToCycle,
+                RequestedBy = reactivationRequest.RequestedBy,
+                RequestedAt = reactivationRequest.RequestedAt,
+                Reason = reactivationRequest.Reason,
+                Status = reactivationRequest.Status
             });
         }
 
@@ -196,93 +243,133 @@ namespace WMS.API.Controllers
             [FromBody] ReactivationDecisionDto? request)
         {
             if (!TryGetCurrentUserId(out var currentUserId))
-            {
                 return Unauthorized(new
                 {
                     message = "Authenticated user ID is missing."
                 });
-            }
+
+            var remarks = request?.Remarks?.Trim();
+
+            if (remarks?.Length > 1000)
+                return BadRequest(new
+                {
+                    message = "Decision remarks cannot exceed 1000 characters."
+                });
 
             await using var transaction =
                 await _context.Database.BeginTransactionAsync(
                     IsolationLevel.Serializable);
 
-            var reactivationRequest =
-                await _context.PurchaseOrderReactivationRequests
-                    .Include(r => r.PurchaseOrder)
-                    .FirstOrDefaultAsync(r =>
-                        r.RequestId == requestId);
+            var reactivationRequest = await _context
+                .PurchaseOrderReactivationRequests
+                .Include(r => r.PurchaseOrder)
+                    .ThenInclude(po => po.PurchaseOrderLines)
+                .FirstOrDefaultAsync(r =>
+                    r.RequestId == requestId);
 
             if (reactivationRequest == null)
-            {
                 return NotFound(new
                 {
                     message = "Reactivation request not found."
                 });
-            }
 
             if (reactivationRequest.Status != "PENDING")
-            {
                 return Conflict(new
                 {
-                    message =
-                        "This reactivation request has already been processed.",
+                    message = "This request has already been processed.",
                     reactivationRequest.Status
                 });
-            }
 
-            // Prevent the requester from approving their own request.
             if (reactivationRequest.RequestedBy == currentUserId)
-            {
                 return Forbid();
-            }
 
             var purchaseOrder = reactivationRequest.PurchaseOrder;
 
             if (purchaseOrder.Status != "CLOSED")
-            {
                 return Conflict(new
                 {
-                    message =
-                        "The purchase order is no longer closed. The request cannot be approved.",
+                    message = "The purchase order is no longer closed.",
                     purchaseOrder.Status
                 });
-            }
 
             if (purchaseOrder.ReceivingCycle !=
                 reactivationRequest.FromCycle)
-            {
                 return Conflict(new
                 {
                     message =
                         "The purchase order receiving cycle has changed. This request is no longer valid."
                 });
-            }
 
-            // Start the next receiving cycle.
+            if (purchaseOrder.PurchaseOrderLines.Count == 0)
+                return Conflict(new
+                {
+                    message = "The purchase order has no lines."
+                });
+
+            // Recheck completion at approval time.
+            var lineIds = purchaseOrder.PurchaseOrderLines
+                .Select(line => line.PoLineId)
+                .ToList();
+
+            var receivedQuantities = await _context.GoodsReceiptLines
+                .Where(line =>
+                    line.PoLineId.HasValue &&
+                    lineIds.Contains(line.PoLineId.Value) &&
+                    line.Receipt.PurchaseOrderId ==
+                        purchaseOrder.PurchaseOrderId &&
+                    line.Receipt.ReceivingCycle ==
+                        purchaseOrder.ReceivingCycle &&
+                    line.Receipt.Status == "POSTED")
+                .GroupBy(line => line.PoLineId)
+                .Select(group => new
+                {
+                    PoLineId = group.Key,
+                    ReceivedQuantity = group.Sum(
+                        line => line.ReceivedQuantity)
+                })
+                .ToListAsync();
+
+            var receivedLookup = receivedQuantities
+                .ToDictionary(
+                    x => x.PoLineId!.Value,
+                    x => x.ReceivedQuantity);
+
+            var incompleteLines = purchaseOrder.PurchaseOrderLines
+                .Where(line =>
+                    !receivedLookup.TryGetValue(
+                        line.PoLineId, out var received) ||
+                    received < line.OrderedQuantity)
+                .Select(line => new
+                {
+                    line.PoLineId,
+                    line.ItemId,
+                    line.OrderedQuantity,
+                    ReceivedQuantity =
+                        receivedLookup.TryGetValue(
+                            line.PoLineId, out var received)
+                            ? received
+                            : 0m
+                })
+                .ToList();
+
+            if (incompleteLines.Any())
+                return Conflict(new
+                {
+                    message =
+                        "Reactivation denied because the previous receiving cycle is incomplete.",
+                    incompleteLines
+                });
+
+            // Advance to the next receiving cycle.
             purchaseOrder.ReceivingCycle =
                 reactivationRequest.ToCycle;
 
             purchaseOrder.Status = "OPEN";
 
-            // Record the reactivation decision separately.
-            // Original PO approval information remains unchanged.
             reactivationRequest.Status = "APPROVED";
             reactivationRequest.DecidedBy = currentUserId;
             reactivationRequest.DecidedAt = DateTime.UtcNow;
-            reactivationRequest.DecisionRemarks =
-                string.IsNullOrWhiteSpace(request?.Remarks)
-                    ? null
-                    : request.Remarks.Trim();
-
-            if (reactivationRequest.DecisionRemarks?.Length > 1000)
-            {
-                return BadRequest(new
-                {
-                    message =
-                        "Decision remarks cannot exceed 1000 characters."
-                });
-            }
+            reactivationRequest.DecisionRemarks = remarks;
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -290,18 +377,22 @@ namespace WMS.API.Controllers
             return Ok(new
             {
                 message =
-                    "Purchase order reactivated successfully. It is now available for a new receiving cycle.",
+                    "Purchase order successfully reactivated.",
 
                 RequestId = reactivationRequest.RequestId,
                 PurchaseOrderId = purchaseOrder.PurchaseOrderId,
                 PoNumber = purchaseOrder.PoNumber,
+
                 PurchaseOrderStatus = purchaseOrder.Status,
                 ReceivingCycle = purchaseOrder.ReceivingCycle,
 
-                ReactivationRequestStatus = reactivationRequest.Status,
+                ReactivationRequestStatus =
+                    reactivationRequest.Status,
+
                 DecidedBy = reactivationRequest.DecidedBy,
                 DecidedAt = reactivationRequest.DecidedAt,
-                DecisionRemarks = reactivationRequest.DecisionRemarks
+                DecisionRemarks =
+                    reactivationRequest.DecisionRemarks
             });
         }
 
@@ -317,50 +408,42 @@ namespace WMS.API.Controllers
             [FromBody] ReactivationDecisionDto? request)
         {
             if (!TryGetCurrentUserId(out var currentUserId))
-            {
                 return Unauthorized(new
                 {
                     message = "Authenticated user ID is missing."
                 });
-            }
-
-            var reactivationRequest =
-                await _context.PurchaseOrderReactivationRequests
-                    .FirstOrDefaultAsync(r =>
-                        r.RequestId == requestId);
-
-            if (reactivationRequest == null)
-            {
-                return NotFound(new
-                {
-                    message = "Reactivation request not found."
-                });
-            }
-
-            if (reactivationRequest.Status != "PENDING")
-            {
-                return Conflict(new
-                {
-                    message =
-                        "This reactivation request has already been processed."
-                });
-            }
-
-            if (reactivationRequest.RequestedBy == currentUserId)
-            {
-                return Forbid();
-            }
 
             var remarks = request?.Remarks?.Trim();
 
             if (remarks?.Length > 1000)
-            {
                 return BadRequest(new
                 {
-                    message =
-                        "Decision remarks cannot exceed 1000 characters."
+                    message = "Decision remarks cannot exceed 1000 characters."
                 });
-            }
+
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable);
+
+            var reactivationRequest = await _context
+                .PurchaseOrderReactivationRequests
+                .FirstOrDefaultAsync(r =>
+                    r.RequestId == requestId);
+
+            if (reactivationRequest == null)
+                return NotFound(new
+                {
+                    message = "Reactivation request not found."
+                });
+
+            if (reactivationRequest.Status != "PENDING")
+                return Conflict(new
+                {
+                    message = "This request has already been processed."
+                });
+
+            if (reactivationRequest.RequestedBy == currentUserId)
+                return Forbid();
 
             reactivationRequest.Status = "REJECTED";
             reactivationRequest.DecidedBy = currentUserId;
@@ -368,24 +451,29 @@ namespace WMS.API.Controllers
             reactivationRequest.DecisionRemarks = remarks;
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return Ok(new
             {
                 message = "Purchase order reactivation request rejected.",
 
-                reactivationRequest.RequestId,
-                reactivationRequest.PurchaseOrderId,
-                reactivationRequest.FromCycle,
-                reactivationRequest.ToCycle,
-                reactivationRequest.Status,
-                reactivationRequest.DecidedBy,
-                reactivationRequest.DecidedAt,
-                reactivationRequest.DecisionRemarks
+                RequestId = reactivationRequest.RequestId,
+                PurchaseOrderId =
+                    reactivationRequest.PurchaseOrderId,
+
+                FromCycle = reactivationRequest.FromCycle,
+                ToCycle = reactivationRequest.ToCycle,
+
+                Status = reactivationRequest.Status,
+                DecidedBy = reactivationRequest.DecidedBy,
+                DecidedAt = reactivationRequest.DecidedAt,
+                DecisionRemarks =
+                    reactivationRequest.DecisionRemarks
             });
         }
 
         // =====================================================
-        // GET REACTIVATION HISTORY FOR A PURCHASE ORDER
+        // GET REACTIVATION HISTORY
         // GET: api/purchase-order-reactivation/purchase-orders/3/history
         // =====================================================
 
@@ -394,18 +482,15 @@ namespace WMS.API.Controllers
         public async Task<IActionResult> GetReactivationHistory(
             long purchaseOrderId)
         {
-            var purchaseOrderExists =
-                await _context.PurchaseOrders
-                    .AnyAsync(po =>
-                        po.PurchaseOrderId == purchaseOrderId);
+            var purchaseOrderExists = await _context.PurchaseOrders
+                .AnyAsync(po =>
+                    po.PurchaseOrderId == purchaseOrderId);
 
             if (!purchaseOrderExists)
-            {
                 return NotFound(new
                 {
                     message = "Purchase order not found."
                 });
-            }
 
             var history = await _context
                 .PurchaseOrderReactivationRequests
@@ -430,6 +515,7 @@ namespace WMS.API.Controllers
                     r.Status,
 
                     r.DecidedBy,
+
                     DecidedByName =
                         r.DecidedByNavigation == null
                             ? null
@@ -444,9 +530,9 @@ namespace WMS.API.Controllers
         }
     }
 
-    // =========================================================
-    // REQUEST DTOs
-    // =========================================================
+    // =====================================================
+    // DTOs
+    // =====================================================
 
     public class RequestReactivationDto
     {
