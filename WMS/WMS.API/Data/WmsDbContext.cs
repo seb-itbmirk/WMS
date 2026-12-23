@@ -1056,6 +1056,8 @@ public partial class WmsDbContext : DbContext
             entity.Property(e => e.ReceiptNumber)
                 .HasMaxLength(50)
                 .HasColumnName("receipt_number");
+            entity.Property(e => e.ReceivingCycle)
+                .HasColumnName("receiving_cycle");
             entity.Property(e => e.ReceivedBy).HasColumnName("received_by");
             entity.Property(e => e.Status)
                 .HasMaxLength(20)

@@ -333,10 +333,11 @@ namespace WMS.API.Controllers
                     });
                 }
 
+                var receivingCycle = 1;
+
                 if (dto.PurchaseOrderId.HasValue)
                 {
                     var purchaseOrder = await _context.PurchaseOrders
-                        .AsNoTracking()
                         .FirstOrDefaultAsync(p =>
                             p.PurchaseOrderId == dto.PurchaseOrderId.Value);
 
@@ -356,6 +357,10 @@ namespace WMS.API.Controllers
                             message = $"Goods receipts can only be created against OPEN or PARTIALLY_RECEIVED purchase orders. Current status: {purchaseOrder.Status}."
                         });
                     }
+
+                    // Every GRN is permanently associated with the PO cycle
+                    // that was active when the GRN was created.
+                    receivingCycle = purchaseOrder.ReceivingCycle;
                 }
 
                 var receipt = new GoodsReceipt
@@ -367,6 +372,7 @@ namespace WMS.API.Controllers
                     DeliveryReference = deliveryReference,
                     Status = "DRAFT",
                     ReceivedBy = currentUserId.Value,
+                    ReceivingCycle = receivingCycle,
                     GoodsReceiptLines = new List<GoodsReceiptLine>()
                 };
 
@@ -627,6 +633,7 @@ namespace WMS.API.Controllers
                             await _context.GoodsReceiptLines
                                 .Where(l =>
                                     l.PoLineId == requested.Key &&
+                                    l.Receipt.ReceivingCycle == receivingCycle &&
                                     (l.Receipt.Status == "POSTED" ||
                                      l.Receipt.Status == "DRAFT"))
                                 .SumAsync(
@@ -808,6 +815,16 @@ namespace WMS.API.Controllers
                             message = $"Goods receipt cannot be posted because purchase order {purchaseOrder.PoNumber} is {purchaseOrder.Status}. Only OPEN or PARTIALLY_RECEIVED purchase orders can be received."
                         });
                     }
+
+                    if (receipt.ReceivingCycle != purchaseOrder.ReceivingCycle)
+                    {
+                        return Conflict(new
+                        {
+                            message = "This goods receipt belongs to an older receiving cycle. Create a new goods receipt for the current purchase order cycle.",
+                            receiptCycle = receipt.ReceivingCycle,
+                            currentCycle = purchaseOrder.ReceivingCycle
+                        });
+                    }
                 }
                 // -----------------------------------------
                 // 4. VALIDATE PO RECEIVED QUANTITIES
@@ -958,6 +975,7 @@ namespace WMS.API.Controllers
                                 .Where(l =>
                                     l.PoLineId == poLine.PoLineId &&
                                     l.ReceiptId != receipt.ReceiptId &&
+                                    l.Receipt.ReceivingCycle == receipt.ReceivingCycle &&
                                     (l.Receipt.Status == "POSTED" ||
                                      l.Receipt.Status == "DRAFT"))
                                 .SumAsync(
@@ -1112,6 +1130,7 @@ namespace WMS.API.Controllers
                                     await _context.GoodsReceiptLines
                                         .Where(line =>
                                             line.PoLineId == poLine.PoLineId &&
+                                            line.Receipt.ReceivingCycle == purchaseOrder.ReceivingCycle &&
                                             line.Receipt.Status == "POSTED")
                                         .SumAsync(
                                             line => (decimal?)line.ReceivedQuantity,
