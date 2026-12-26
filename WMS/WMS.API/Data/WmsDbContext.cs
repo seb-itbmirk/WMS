@@ -1903,6 +1903,14 @@ public partial class WmsDbContext : DbContext
 
             entity.HasIndex(e => e.PoNumber, "purchase_orders_po_number_key").IsUnique();
 
+            entity.Property(e => e.WarehouseId)
+                .HasColumnName("warehouse_id");
+
+            entity.HasOne(d => d.Warehouse)
+                .WithMany()
+                .HasForeignKey(d => d.WarehouseId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("purchase_orders_warehouse_id_fkey");
             entity.Property(e => e.PurchaseOrderId)
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("purchase_order_id");

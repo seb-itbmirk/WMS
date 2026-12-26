@@ -212,7 +212,7 @@ export default function BarcodeCameraScanner({
                 </p>
             )}
 
-            {active && (
+            {(active || starting) && (
                 <div className="barcode-camera-preview">
                     <video
                         ref={videoRef}

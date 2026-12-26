@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import api from '../../services/api'
+import BarcodeCameraScanner from '../../components/BarcodeCameraScanner'
 import './mobilereceiving.css'
 
 const getErrorMessage = error =>
@@ -601,6 +602,16 @@ export default function MobileReceiving() {
                                         </button>
                                     </div>
                                 </form>
+
+                                <BarcodeCameraScanner
+                                    label="Scan Item with Camera"
+                                    disabled={loading}
+                                    onScan={value => {
+                                        setBarcode(value)
+                                        setError('')
+                                        setSuccess('Item barcode captured. Tap Scan to match it to the PO.')
+                                    }}
+                                />
 
                                 {scannedItem && (
                                     <div className="receiving-detail">
